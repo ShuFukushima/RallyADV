@@ -129,3 +129,23 @@ Unity の `VehicleTest` シーン(`TestCourse_v01`)で確かめる項目(6節の
 ## 9. 未決定
 
 - なし(2026-12-15 にユーザーからおすすめ案で承認済み。コールドリードで見つかった詳細3点も 3節・6節・7節へ反映して解消)
+
+## 10. Play 確認後の改訂(案1: 車体速度ベースの AT 変速判定へ分離)
+
+Play 確認(2026-12-16)の結果、FF(前輪駆動)車でサイドブレーキ(`Space`、後輪のみ制動)を踏んだままアクセル全開にすると前輪が空転して誤シフトアップし、また旋回中も前輪空転により `_wheelRPM` が高いまま張り付いて 5速から下がらないことが判明した(旋回を止めてグリップが回復すると正常にシフトダウンした)。
+
+そこで、クラッチ物理計算には引き続き駆動輪の回転数(`_wheelRPM` → `_engineRPMFromWheel`)を使いつつ、**AT のシフトアップ／シフトダウン判定の車輪側回転数には車体の実前進速度から換算した回転数(`_engineRPMFromSpeed`)を使う**形へ改訂する(2026-12-16、ユーザー承認)。
+
+- 追加で変えるファイル: `Assets/_Project/Scripts/Vehicle/CarController.cs`、`Assets/_Project/Scripts/Vehicle/DriveTrainModel.cs`
+- `CarController.FixedUpdate`:
+  - 車体の前進方向速度(m/s)を `float forwardSpeedMs = _rb != null ? Mathf.Max(0f, Vector3.Dot(_rb.linearVelocity, transform.forward)) : 0f;` で求め、`_driveTrain.DriveTrainStep(_driveWheelRPMAve, _throttleInput, forwardSpeedMs)` に渡す。
+- `DriveTrainModel`:
+  - フィールド追加: `_wheelRadius` (`float`, m, 初期値 `0.273f`)、`_engineRPMFromSpeed` (`float`, RPM, 表示用)。
+  - `SetSetting`: `_wheelRadius = _setting.WheelRadius;` をコピーする。
+  - `DriveTrainStep(float loadWheelRPM, float throttleInput, float vehicleSpeedMs)`:
+    - `speedBasedWheelRPM = _wheelRadius > 0f ? (Mathf.Max(0f, vehicleSpeedMs) / (2f * Mathf.PI * _wheelRadius)) * 60f : 0f;`
+    - `_engineRPMFromSpeed = speedBasedWheelRPM * _gearsRatio[_nowGear] * _finalRatio;`
+    - AT シフトダウン判定: `(_engineRPM <= _atShiftDownRPM || _engineRPMFromSpeed <= _atShiftDownRPM) && (_nowGear > 1)`
+    - AT シフトアップ判定: `nextGearRPMFromSpeed = speedBasedWheelRPM * _gearsRatio[_nowGear + 1] * _finalRatio;` を求め、`(_engineRPM >= _atShiftUpRPM) && (nextGearRPMFromSpeed > _atShiftDownRPM)`
+    - ギア変化後は `_engineRPMFromSpeed` を新ギア比で更新し、そのあとクラッチ物理用の `_engineRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear] * _finalRatio;` を計算する。
+
