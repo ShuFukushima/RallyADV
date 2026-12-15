@@ -18,8 +18,12 @@ public class DriveTrainModel : MonoBehaviour
     [SerializeField] private int _nowGear;
     [Tooltip("ファイナル比")]
     [SerializeField] private float _finalRatio;
+    [Tooltip("車輪半径（m）")]
+    [SerializeField] private float _wheelRadius = 0.273f;
     [Tooltip("車輪の回転数から逆算される、エンジン側相当のRPM（テスト・表示用）")]
     [SerializeField] private float _engineRPMFromWheel;
+    [Tooltip("車体の前進速度から逆算される、エンジン側相当のRPM（AT変速判定・表示用）")]
+    [SerializeField] private float _engineRPMFromSpeed;
     [Tooltip("動力の伝達効率（0～1）")]
     [SerializeField, Range(0f, 1f)] private float _transmissionEfficiency = 1f;
     [Tooltip("車輪側トルク（表示用）")]
@@ -75,8 +79,9 @@ public class DriveTrainModel : MonoBehaviour
     /// </summary>
     /// <param name="loadWheelRPM">CarController から受け取る駆動輪の平均回転数(RPM)</param>
     /// <param name="throttleInput">スロットル開度(0〜1)</param>
+    /// <param name="vehicleSpeedMs">CarController から受け取る車体の前進速度(m/s)</param>
     /// <returns>駆動輪へ伝える総トルク(N·m)。参照未設定やギア配列が空の場合は 0</returns>
-    public float DriveTrainStep(float loadWheelRPM, float throttleInput)
+    public float DriveTrainStep(float loadWheelRPM, float throttleInput, float vehicleSpeedMs)
     {
         // 必須の参照またはギア比配列が未設定なら、ログを連発せず 0 を返して安全に終了する
         if (_engine == null || _gearsRatio == null || _gearsRatio.Length == 0)
@@ -91,9 +96,13 @@ public class DriveTrainModel : MonoBehaviour
         _engineRPM = _engine.EngineRPM;
         _wheelRPM = loadWheelRPM;
 
-        // 現在のギアにおける車輪側換算 RPM を変速判定より先に求める
-        // 車輪側換算 RPM = 車輪の RPM × 現在のギア比 × ファイナル比
-        _engineRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear] * _finalRatio;
+        // 車体前進速度から車輪相当 RPM を求める（0除算を防ぐため半径が正のときのみ計算する）
+        // 車輪相当 RPM = (前進速度(m/s) ÷ 円周(m)) × 60秒
+        float speedBasedWheelRPM = _wheelRadius > 0f ? (Mathf.Max(0f, vehicleSpeedMs) / (2f * Mathf.PI * _wheelRadius)) * 60f : 0f;
+
+        // 現在のギアにおける車体速度換算のエンジン RPM を変速判定より先に求める
+        // 車体速度換算 RPM = 車体速度ベースの車輪 RPM × 現在のギア比 × ファイナル比
+        _engineRPMFromSpeed = speedBasedWheelRPM * _gearsRatio[_nowGear] * _finalRatio;
 
         // ギアの切り替え（オートマ）
         if (_transmission == Transmission.AT)
@@ -107,8 +116,8 @@ public class DriveTrainModel : MonoBehaviour
             // 前回のシフト操作から待機時間が経過していれば変速を判定する
             if (_onShiftTime >= _shiftWaitTime)
             {
-                // シフトダウンを先に判定する：エンジン RPM または車輪側換算 RPM が閾値以下、かつ 2 速以上なら 1 段落とす
-                if ((_engineRPM <= _atShiftDownRPM || _engineRPMFromWheel <= _atShiftDownRPM) && (_nowGear > 1))
+                // シフトダウンを先に判定する：エンジン RPM または車体速度換算 RPM が閾値以下、かつ 2 速以上なら 1 段落とす
+                if ((_engineRPM <= _atShiftDownRPM || _engineRPMFromSpeed <= _atShiftDownRPM) && (_nowGear > 1))
                 {
                     _nowGear--;
                     _onShiftTime = 0f;
@@ -116,12 +125,12 @@ public class DriveTrainModel : MonoBehaviour
                 // シフトダウンしない場合のみシフトアップを判定する：最高速ギア未満かつ前進ギア（後進 0 除外）を対象にする
                 else if ((_nowGear < _gearsRatio.Length - 1) && (_nowGear != 0))
                 {
-                    // 1 段上げたギアでの車輪側換算 RPM を計算し、シフトアップ後も低速すぎてすぐ落ちないか確かめる
-                    // 次ギア換算 RPM = 車輪の RPM × 次ギア比 × ファイナル比
-                    float nextGearRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear + 1] * _finalRatio;
+                    // 1 段上げたギアでの車体速度換算 RPM を計算し、シフトアップ後も低速すぎてすぐ落ちないか確かめる
+                    // 次ギア換算 RPM = 車体速度ベースの車輪 RPM × 次ギア比 × ファイナル比
+                    float nextGearRPMFromSpeed = speedBasedWheelRPM * _gearsRatio[_nowGear + 1] * _finalRatio;
 
-                    // エンジン RPM がシフトアップ閾値以上、かつ次ギアでの車輪側換算 RPM がシフトダウン閾値より大きければ 1 段上げる
-                    if ((_engineRPM >= _atShiftUpRPM) && (nextGearRPMFromWheel > _atShiftDownRPM))
+                    // エンジン RPM がシフトアップ閾値以上、かつ次ギアでの車体速度換算 RPM がシフトダウン閾値より大きければ 1 段上げる
+                    if ((_engineRPM >= _atShiftUpRPM) && (nextGearRPMFromSpeed > _atShiftDownRPM))
                     {
                         _nowGear++;
                         _onShiftTime = 0f;
@@ -129,12 +138,16 @@ public class DriveTrainModel : MonoBehaviour
                 }
             }
 
-            // ギアが変化した場合は、新しいギア比で車輪側換算 RPM を再計算して後続のクラッチ計算へ反映する
+            // ギアが変化した場合は、新しいギア比で車体速度換算 RPM を更新する
             if (_nowGear != previousGear)
             {
-                _engineRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear] * _finalRatio;
+                _engineRPMFromSpeed = speedBasedWheelRPM * _gearsRatio[_nowGear] * _finalRatio;
             }
         }
+
+        // AT 変速判定後の最新ギア比を用いて、クラッチ物理計算用の駆動輪側換算 RPM を求める
+        // 車輪側換算 RPM = 駆動輪の RPM × 現在のギア比 × ファイナル比
+        _engineRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear] * _finalRatio;
 
         // 回転差
         _rotateDiff = _engineRPM - _engineRPMFromWheel;
@@ -192,6 +205,7 @@ public class DriveTrainModel : MonoBehaviour
 
         // 駆動系パラメータを設定からコピーする
         _finalRatio = _setting.FinalRatio;
+        _wheelRadius = _setting.WheelRadius;
         _transmissionEfficiency = _setting.TransmissionEfficiency;
         _clutchCoefficient = _setting.ClutchCoefficient;
         _maxClutchTorque = _setting.MaxClutchTorque;

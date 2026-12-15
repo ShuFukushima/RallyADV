@@ -227,8 +227,11 @@ public class CarController : MonoBehaviour
         // 駆動輪の平均回転数を算出
         _driveWheelRPMAve = _driveWheelRPMAve / (float)_driveWheelCount;
 
+        // 車体の前進方向の速度(m/s)を求める（後進や空転の影響を除いた AT 変速判定用）
+        float forwardSpeedMs = _rb != null ? Mathf.Max(0f, Vector3.Dot(_rb.linearVelocity, transform.forward)) : 0f;
+
         // 駆動輪の総トルクを算出（ドライブトレイン→エンジン）
-        float allWheelTorque = _driveTrain.DriveTrainStep(_driveWheelRPMAve, _throttleInput);
+        float allWheelTorque = _driveTrain.DriveTrainStep(_driveWheelRPMAve, _throttleInput, forwardSpeedMs);
 
         // 駆動輪1つのトルクは総トルク÷駆動輪数
         float motor = allWheelTorque / (float)_driveWheelCount;
