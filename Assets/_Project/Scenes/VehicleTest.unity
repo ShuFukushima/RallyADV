@@ -25667,7 +25667,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 881e1c09c294b21408d66a2043f29533, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VehicleTuningController
-  _equippedParts: []
+  _equippedParts:
+  - {fileID: 11400000, guid: 43422dbbe7afa034d8b89b05033c1c1e, type: 2}
+  - {fileID: 11400000, guid: d26828ebb2e968244b19d1ac81a6a697, type: 2}
+  - {fileID: 11400000, guid: 0e8ebbe9b520ce24aaf247bd9588d642, type: 2}
+  - {fileID: 11400000, guid: 80ef7f2bb9fa1e94eba4bc3e2c7dcdd9, type: 2}
+  - {fileID: 11400000, guid: 6d1e19d814b507449b4f1f17d3e62ac0, type: 2}
   _currentMass: 0
   _currentMaxBrakeTorque: 0
   _currentMaxSideBrakeTorque: 0
