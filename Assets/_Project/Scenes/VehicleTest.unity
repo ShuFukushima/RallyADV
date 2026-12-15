@@ -5848,6 +5848,7 @@ GameObject:
   - component: {fileID: 1212038788}
   - component: {fileID: 1212038789}
   - component: {fileID: 1212038790}
+  - component: {fileID: 1212038791}
   m_Layer: 0
   m_Name: TestVehicle_NewCarCon
   m_TagString: Untagged
@@ -5969,6 +5970,7 @@ MonoBehaviour:
   _speedKmh: 0
   _driveTrain: {fileID: 1548312951}
   _gripController: {fileID: 1212038790}
+  _tuningController: {fileID: 1212038791}
   _setting: {fileID: 11400000, guid: e30061041942fb24e8c745f258fd408b, type: 2}
 --- !u!114 &1212038789
 MonoBehaviour:
@@ -6017,6 +6019,27 @@ MonoBehaviour:
   - 
   - 
   - 
+--- !u!114 &1212038791
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1212038784}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 881e1c09c294b21408d66a2043f29533, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleTuningController
+  _equippedParts: []
+  _currentMass: 0
+  _currentMaxBrakeTorque: 0
+  _currentMaxSideBrakeTorque: 0
+  _currentSpring: 0
+  _currentDamper: 0
+  _currentEngineTorqueMultiplier: 0
+  _currentRevLimitRPM: 0
+  _currentTireName: 
 --- !u!1 &1243042100
 GameObject:
   m_ObjectHideFlags: 0

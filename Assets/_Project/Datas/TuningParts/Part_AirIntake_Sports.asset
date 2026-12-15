@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89ea9eee68bafc348b3c90b65c04fa62, type: 3}
+  m_Name: Part_AirIntake_Sports
+  m_EditorClassIdentifier: Assembly-CSharp::TuningPartSO
+  _partName: 
+  _slot: {fileID: 11400000, guid: 25020cbe1c85e5348bfe6dbd50b79247, type: 2}
+  _modifiers:
+  - _statType: 10
+    _modifierType: 1
+    _value: 1.3
+  - _statType: 11
+    _modifierType: 0
+    _value: 500
+  _tireData: {fileID: 0}
