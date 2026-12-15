@@ -15,8 +15,8 @@ public class GripController : MonoBehaviour
     [Tooltip("地面のタグから路面データを引く対応表（SurfaceTableSO）")]
     [SerializeField] private SurfaceTableSO _surfaceTable;
 
-    /// <summary>車両の基本設定。CarController の Awake から SetSetting で受け取る</summary>
-    private VehicleSettingSO _setting;
+    /// <summary>車両の実行時設定。CarController の Awake から SetSetting で受け取る</summary>
+    private VehicleRuntimeSetting _setting;
 
 #if UNITY_EDITOR
     /// <summary>警告を1回だけ出すために、警告済みの地面 GameObject を記録する</summary>
@@ -50,12 +50,25 @@ public class GripController : MonoBehaviour
     }
 
     /// <summary>
-    /// 車両の基本値（VehicleSettingSO）を受け取る。CarController の Awake から呼び出す
+    /// 車両の実行時設定（VehicleRuntimeSetting）を受け取る。CarController の Awake から呼び出す
     /// </summary>
-    /// <param name="setting">車両個別の設定アセット</param>
-    public void SetSetting(VehicleSettingSO setting)
+    /// <param name="setting">合算済みの実行時車両設定</param>
+    public void SetSetting(VehicleRuntimeSetting setting)
     {
         _setting = setting;
+    }
+
+    /// <summary>
+    /// 装着しているタイヤデータを差し替える（null の場合は基準タイヤのまま維持する）。CarController の Awake から呼び出す
+    /// </summary>
+    /// <param name="tire">新しく装着するタイヤデータ</param>
+    public void SetTire(TireDataSO tire)
+    {
+        // 有効なタイヤデータが渡されたときだけ現在のタイヤを上書きする
+        if (tire != null)
+        {
+            _tire = tire;
+        }
     }
 
     /// <summary>

@@ -56,7 +56,7 @@ public class DriveTrainModel : MonoBehaviour
 
     [Header("参照")]
     [SerializeField] private EngineModel _engine;
-    private VehicleSettingSO _setting;
+    private VehicleRuntimeSetting _setting;
 
     /// <summary>
     /// ドライブトレインの1フレームのモデル 順番を明確化するため、CarController から呼び出す
@@ -122,9 +122,10 @@ public class DriveTrainModel : MonoBehaviour
     }
 
     /// <summary>
-    /// スクリプタブルオブジェクトで設定、CarControllerからに呼び出す
+    /// 実行時車両設定を受け取りドライブトレインを初期化する。CarController から呼び出す
     /// </summary>
-    public void SetSetting(VehicleSettingSO scriptableObject)
+    /// <param name="scriptableObject">合算済みの実行時車両設定</param>
+    public void SetSetting(VehicleRuntimeSetting scriptableObject)
     {
         _setting = scriptableObject;
 

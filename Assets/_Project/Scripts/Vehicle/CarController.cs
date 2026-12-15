@@ -32,54 +32,73 @@ public class CarController : MonoBehaviour
     [Header("参照")]
     ///<summary>実際に車輪を駆動させるトルクを求める</summary>
     [SerializeField] private DriveTrainModel _driveTrain;
-    /// <summary>地面とタイヤから各輪のグリップを更新する</summary>
+    /// <summary>タイヤと路面から各輪のグリップを更新するコンポーネント</summary>
     [Tooltip("タイヤと路面から各輪のグリップを更新するコンポーネント")]
     [SerializeField] private GripController _gripController;
+    /// <summary>装着パーツから現在性能を組み立てるコンポーネント</summary>
+    [Tooltip("装着パーツから現在性能を組み立てるコンポーネント")]
+    [SerializeField] private VehicleTuningController _tuningController;
     /// <summary>車両個別の設定</summary>
     [SerializeField] private VehicleSettingSO _setting = null;
     private VehicleInput _input;
 
     private void Awake()
     {
+        // GetComponent で取得する参照は途中の return より先にまとめて取得する
+        _rb = GetComponent<Rigidbody>();
+        _input = GetComponent<VehicleInput>();
+
         // 設定を写す
-        if( _setting == null)
+        if (_setting == null)
         {
             Debug.LogError("CarControllerにVehicle Setting SOが設定されていません！");
             return;
         }
+
+        // チューニング制御から実行時性能を組み立てる（未割り当てでも基準値のまま初期化を続ける）
+        VehicleRuntimeSetting runtimeSetting;
+        if (_tuningController != null)
+        {
+            runtimeSetting = _tuningController.BuildRuntimeSetting(_setting);
+        }
+        else
+        {
+            Debug.LogError("CarControllerにVehicleTuningControllerが設定されていません");
+            runtimeSetting = new VehicleRuntimeSetting(_setting);
+        }
+
         // Rigidbody
-        _rb = GetComponent<Rigidbody>();
-        _rb.mass = _setting.Mass;
-        _rb.centerOfMass = _setting.CenterOfMass;
+        _rb.mass = runtimeSetting.Mass;
+        _rb.centerOfMass = runtimeSetting.CenterOfMass;
 
         // CarController
-        _maxSteeringAngle = _setting.MaxSteeringAngle;
-        _maxBrakeTorque = _setting.MaxBrakeTorque;
-        _maxSideBrakeTorque = _setting.MaxSideBrakeTorque;
-        _axleInfos[0].motor = _setting.AxleMotor[0];
-        _axleInfos[1].motor = _setting.AxleMotor[1];
-        _axleInfos[0].steering = _setting.AxleSteering[0];
-        _axleInfos[1].steering = _setting.AxleSteering[1];
+        _maxSteeringAngle = runtimeSetting.MaxSteeringAngle;
+        _maxBrakeTorque = runtimeSetting.MaxBrakeTorque;
+        _maxSideBrakeTorque = runtimeSetting.MaxSideBrakeTorque;
+        _axleInfos[0].motor = runtimeSetting.AxleMotor[0];
+        _axleInfos[1].motor = runtimeSetting.AxleMotor[1];
+        _axleInfos[0].steering = runtimeSetting.AxleSteering[0];
+        _axleInfos[1].steering = runtimeSetting.AxleSteering[1];
 
         // WheelCollider の箱を先に組み立てる
         JointSpring suspensionSpring = new JointSpring();
-        suspensionSpring.spring = _setting.Spring;
-        suspensionSpring.damper = _setting.Damper;
-        suspensionSpring.targetPosition = _setting.TargetPosition;
+        suspensionSpring.spring = runtimeSetting.Spring;
+        suspensionSpring.damper = runtimeSetting.Damper;
+        suspensionSpring.targetPosition = runtimeSetting.TargetPosition;
 
         WheelFrictionCurve forwardFriction = new WheelFrictionCurve();
-        forwardFriction.extremumSlip = _setting.ForwardExtremumSlip;
-        forwardFriction.extremumValue = _setting.ForwardExtremumValue;
-        forwardFriction.asymptoteSlip = _setting.ForwardAsymptoteSlip;
-        forwardFriction.asymptoteValue = _setting.ForwardAsymptoteValue;
-        forwardFriction.stiffness = _setting.ForwardStiffness;
+        forwardFriction.extremumSlip = runtimeSetting.ForwardExtremumSlip;
+        forwardFriction.extremumValue = runtimeSetting.ForwardExtremumValue;
+        forwardFriction.asymptoteSlip = runtimeSetting.ForwardAsymptoteSlip;
+        forwardFriction.asymptoteValue = runtimeSetting.ForwardAsymptoteValue;
+        forwardFriction.stiffness = runtimeSetting.ForwardStiffness;
 
         WheelFrictionCurve sidewaysFriction = new WheelFrictionCurve();
-        sidewaysFriction.extremumSlip = _setting.SidewaysExtremumSlip;
-        sidewaysFriction.extremumValue = _setting.SidewaysExtremumValue;
-        sidewaysFriction.asymptoteSlip = _setting.SidewaysAsymptoteSlip;
-        sidewaysFriction.asymptoteValue = _setting.SidewaysAsymptoteValue;
-        sidewaysFriction.stiffness = _setting.SidewaysStiffness;
+        sidewaysFriction.extremumSlip = runtimeSetting.SidewaysExtremumSlip;
+        sidewaysFriction.extremumValue = runtimeSetting.SidewaysExtremumValue;
+        sidewaysFriction.asymptoteSlip = runtimeSetting.SidewaysAsymptoteSlip;
+        sidewaysFriction.asymptoteValue = runtimeSetting.SidewaysAsymptoteValue;
+        sidewaysFriction.stiffness = runtimeSetting.SidewaysStiffness;
 
         // WheelCollider
         foreach (AxleInfo axleInfo in _axleInfos)
@@ -87,9 +106,9 @@ public class CarController : MonoBehaviour
             WheelCollider[] wheels = { axleInfo.leftWheel, axleInfo.rightWheel };
             foreach (WheelCollider wheel in wheels)
             {
-                wheel.radius = _setting.WheelRadius;
-                wheel.wheelDampingRate = _setting.WheelDampingRate;
-                wheel.suspensionDistance = _setting.SuspensionDistance;
+                wheel.radius = runtimeSetting.WheelRadius;
+                wheel.wheelDampingRate = runtimeSetting.WheelDampingRate;
+                wheel.suspensionDistance = runtimeSetting.SuspensionDistance;
                 wheel.suspensionSpring = suspensionSpring;
                 wheel.forwardFriction = forwardFriction;
                 wheel.sidewaysFriction = sidewaysFriction;
@@ -97,24 +116,29 @@ public class CarController : MonoBehaviour
 
         }
 
-        // DriveTrainModelのスクリプタブルオブジェクトを設定する
-        _driveTrain.SetSetting(_setting);
+        // DriveTrainModelに実行時設定を渡す
+        _driveTrain.SetSetting(runtimeSetting);
 
         // つけ忘れ防止
-        _input = GetComponent<VehicleInput>();
-        if( _input == null)
+        if (_input == null)
         {
             Debug.LogError("VehicleInputを設定してください。");
             return;
         }
 
-        // GripControllerの付け忘れを確認し、車両個別の設定を渡す
+        // GripControllerの付け忘れを確認し、実行時設定と選択タイヤを渡す
         if (_gripController == null)
         {
             Debug.LogError("CarControllerにGripControllerが設定されていません");
             return;
         }
-        _gripController.SetSetting(_setting);
+        _gripController.SetSetting(runtimeSetting);
+
+        // タイヤ枠のパーツが選ばれていれば、基準タイヤを差し替える
+        if (_tuningController != null && _tuningController.SelectedTire != null)
+        {
+            _gripController.SetTire(_tuningController.SelectedTire);
+        }
 
     }
 

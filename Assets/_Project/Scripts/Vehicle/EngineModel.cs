@@ -28,7 +28,10 @@ public class EngineModel : MonoBehaviour
     /// <summary>エンジンRPMを外部から読むためのプロパティ</summary>
     public float EngineRPM => _rpm;
 
-    private VehicleSettingSO _setting;
+    /// <summary>チューニングパーツ等による発生トルクの倍率（基準 1.0）</summary>
+    private float _torqueMultiplier = 1.0f;
+
+    private VehicleRuntimeSetting _setting;
 
     /// <summary>
     /// エンジンの1フレームのモデル 順番を明確化するため、ドライブトレインモデルから呼び出す
@@ -61,8 +64,8 @@ public class EngineModel : MonoBehaviour
             _appliedThrottle = throttle;
         }
 
-        // 発生トルクを計算（(現在のRPMから得られるトルク + 公称値に合わせるための内部抵抗分加算)×スロットル開度）
-        _generatedTorque = (_torqueCurve.Evaluate(_rpm) + _internalResistance) * _appliedThrottle;
+        // 発生トルクを計算（(現在のRPMから得られるトルク × 出力倍率 + 公称値に合わせるための内部抵抗分加算)×スロットル開度）
+        _generatedTorque = (_torqueCurve.Evaluate(_rpm) * _torqueMultiplier + _internalResistance) * _appliedThrottle;
 
         // 発生トルクと内部抵抗、引数のクラッチトルクから出力トルクを求める
         _outputTorque = _generatedTorque - _internalResistance - loadTorque;
@@ -83,13 +86,14 @@ public class EngineModel : MonoBehaviour
     }
 
     /// <summary>
-    /// スクリプタブルオブジェクトで設定、DriveTrainModelから呼び出す
+    /// 実行時車両設定を受け取りエンジンを初期化する。DriveTrainModel から呼び出す
     /// </summary>
-    public void SetSetting(VehicleSettingSO scriptableObject)
+    /// <param name="scriptableObject">合算済みの実行時車両設定</param>
+    public void SetSetting(VehicleRuntimeSetting scriptableObject)
     {
         _setting = scriptableObject;
 
-        // 設定をScriptableObjectから読み取る
+        // 設定を実行時車両設定から読み取る
         _torqueCurve = _setting.TorqueCurve;
         _idleRPM = _setting.IdleRPM;
         _idleThrottle = _setting.IdleThrottle;
@@ -97,6 +101,7 @@ public class EngineModel : MonoBehaviour
         _momentOfInertia = _setting.MomentOfInertia;
         _baseInternalResistance = _setting.BaseInternalResistance;
         _coefficientInternalResistance = _setting.CoefficientInternalResistance;
+        _torqueMultiplier = _setting.EngineTorqueMultiplier;
     }
 
 }
