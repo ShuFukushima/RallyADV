@@ -59,42 +59,82 @@ public class DriveTrainModel : MonoBehaviour
     private VehicleRuntimeSetting _setting;
 
     /// <summary>
+    /// 必須参照の設定漏れを初期化する前に確認する。Unity の起動時に自動実行される
+    /// </summary>
+    private void Awake()
+    {
+        // エンジンモデルの参照が未設定ならエラーを出す（途中 return は置かない）
+        if (_engine == null)
+        {
+            Debug.LogError("DriveTrainModelにEngineModelが設定されていません");
+        }
+    }
+
+    /// <summary>
     /// ドライブトレインの1フレームのモデル 順番を明確化するため、CarController から呼び出す
     /// </summary>
-    /// <param name="loadWheelRPM"></param>
+    /// <param name="loadWheelRPM">CarController から受け取る駆動輪の平均回転数(RPM)</param>
+    /// <param name="throttleInput">スロットル開度(0〜1)</param>
+    /// <returns>駆動輪へ伝える総トルク(N·m)。参照未設定やギア配列が空の場合は 0</returns>
     public float DriveTrainStep(float loadWheelRPM, float throttleInput)
     {
-        // エンジンのRPMを取得
-        _engineRPM = _engine.EngineRPM;
-
-        // ギアの切り替え（オートマ）
-        if(_transmission == Transmission.AT)
+        // 必須の参照またはギア比配列が未設定なら、ログを連発せず 0 を返して安全に終了する
+        if (_engine == null || _gearsRatio == null || _gearsRatio.Length == 0)
         {
-            // 切り替え後、必ずRPM等の更新を行うため、こっちで行う
-            _onShiftTime += Time.deltaTime;
-            // 指定回転数以上 かつ 最大ギアではない　かつ　前進ギア（後進中に回転数が上がって1速にならないように）　かつ　前のシフト操作から一定時間たっていればシフトアップ
-            if ((_engineRPM >= _atShiftUpRPM) && (_nowGear < _gearsRatio.Length - 1) && (_nowGear != 0) && (_onShiftTime >= _shiftWaitTime))
-            {
-                _nowGear++;
-                // Debug.Log("Transmission : AT" + " befor gear : " + (_nowGear - 1) + " after gear : " + _nowGear + " RPM : " + _engineRPM + " wheel RPM : " + _wheelRPM + " clutch connect rate : " + _clutchConnectRate);
-                // 経過時間を0に戻す
-                _onShiftTime = 0f;
-            }
-            // 指定回転数以下　かつ　1速でない　かつ　前進ギア　かつ　前のシフト操作から一定時間たっていればシフトダウン
-            if ((_engineRPM <= _atShiftDownRPM) && (_nowGear > 1) && (_onShiftTime >= _shiftWaitTime))
-            {
-                _nowGear--;
-                //Debug.Log("Transmission : AT" + " befor gear : " + (_nowGear + 1) + " after gear : " + _nowGear + " RPM : " + _engineRPM + " wheel RPM : " + _wheelRPM + " clutch connect rate : " + _clutchConnectRate);
-                _onShiftTime = 0f;
-            }
+            return 0f;
         }
 
-        // ホイールRPMを引数から代入
+        // 現在のギア番号が配列の範囲外に出ないように丸める
+        _nowGear = Mathf.Clamp(_nowGear, 0, _gearsRatio.Length - 1);
+
+        // 変速判定より先に、現在のエンジン RPM と駆動輪 RPM を取得する
+        _engineRPM = _engine.EngineRPM;
         _wheelRPM = loadWheelRPM;
 
-        // エンジン側相当のRPM
-        // エンジン側相当RPM = 車輪のRPM * ギア比 * ファイナル比
+        // 現在のギアにおける車輪側換算 RPM を変速判定より先に求める
+        // 車輪側換算 RPM = 車輪の RPM × 現在のギア比 × ファイナル比
         _engineRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear] * _finalRatio;
+
+        // ギアの切り替え（オートマ）
+        if (_transmission == Transmission.AT)
+        {
+            // シフト後の経過時間を進める
+            _onShiftTime += Time.deltaTime;
+
+            // 変速が発生したかをあとで判定するため、変更前のギア番号を控えておく
+            int previousGear = _nowGear;
+
+            // 前回のシフト操作から待機時間が経過していれば変速を判定する
+            if (_onShiftTime >= _shiftWaitTime)
+            {
+                // シフトダウンを先に判定する：エンジン RPM または車輪側換算 RPM が閾値以下、かつ 2 速以上なら 1 段落とす
+                if ((_engineRPM <= _atShiftDownRPM || _engineRPMFromWheel <= _atShiftDownRPM) && (_nowGear > 1))
+                {
+                    _nowGear--;
+                    _onShiftTime = 0f;
+                }
+                // シフトダウンしない場合のみシフトアップを判定する：最高速ギア未満かつ前進ギア（後進 0 除外）を対象にする
+                else if ((_nowGear < _gearsRatio.Length - 1) && (_nowGear != 0))
+                {
+                    // 1 段上げたギアでの車輪側換算 RPM を計算し、シフトアップ後も低速すぎてすぐ落ちないか確かめる
+                    // 次ギア換算 RPM = 車輪の RPM × 次ギア比 × ファイナル比
+                    float nextGearRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear + 1] * _finalRatio;
+
+                    // エンジン RPM がシフトアップ閾値以上、かつ次ギアでの車輪側換算 RPM がシフトダウン閾値より大きければ 1 段上げる
+                    if ((_engineRPM >= _atShiftUpRPM) && (nextGearRPMFromWheel > _atShiftDownRPM))
+                    {
+                        _nowGear++;
+                        _onShiftTime = 0f;
+                    }
+                }
+            }
+
+            // ギアが変化した場合は、新しいギア比で車輪側換算 RPM を再計算して後続のクラッチ計算へ反映する
+            if (_nowGear != previousGear)
+            {
+                _engineRPMFromWheel = _wheelRPM * _gearsRatio[_nowGear] * _finalRatio;
+            }
+        }
 
         // 回転差
         _rotateDiff = _engineRPM - _engineRPMFromWheel;
@@ -127,14 +167,30 @@ public class DriveTrainModel : MonoBehaviour
     /// <param name="scriptableObject">合算済みの実行時車両設定</param>
     public void SetSetting(VehicleRuntimeSetting scriptableObject)
     {
+        // 設定が null の場合はエラーを出して中断する
+        if (scriptableObject == null)
+        {
+            Debug.LogError("DriveTrainModelにVehicleRuntimeSettingが設定されていません");
+            return;
+        }
+
         _setting = scriptableObject;
 
-        // 設定をScriptableObjectから読み取る
-        _gearsRatio = new float[_setting.GearsRatio.Length];    // ギアの長さを合わせる
-        for (int i = 0; i < _setting.GearsRatio.Length; i++)
+        // ギア比配列が null なら空配列とし、値があれば要素をコピーする
+        if (_setting.GearsRatio == null)
         {
-            _gearsRatio[i] = _setting.GearsRatio[i];
+            _gearsRatio = new float[0];
         }
+        else
+        {
+            _gearsRatio = new float[_setting.GearsRatio.Length];    // ギアの長さを合わせる
+            for (int i = 0; i < _setting.GearsRatio.Length; i++)
+            {
+                _gearsRatio[i] = _setting.GearsRatio[i];
+            }
+        }
+
+        // 駆動系パラメータを設定からコピーする
         _finalRatio = _setting.FinalRatio;
         _transmissionEfficiency = _setting.TransmissionEfficiency;
         _clutchCoefficient = _setting.ClutchCoefficient;
@@ -145,16 +201,20 @@ public class DriveTrainModel : MonoBehaviour
         _atShiftDownRPM = _setting.AtShiftDownRPM;
         _shiftWaitTime = _setting.ShiftWaitTime;
 
-        // EngineModelのスクリプタブルオブジェクトを設定
-        _engine.SetSetting(_setting);
+        // EngineModel が割り当てられている場合のみ設定を転送する（未割り当て時は Awake でエラー済み）
+        if (_engine != null)
+        {
+            _engine.SetSetting(_setting);
+        }
     }
 
     /// <summary>
-    /// MTシフトアップ処理
+    /// MTシフトアップ処理。CarController の Update から呼び出す
     /// </summary>
     public void ShiftUp()
     {
-        if (_transmission != Transmission.MT)
+        // MT でない場合、またはギア比配列が未設定・空の場合は何もしない
+        if (_transmission != Transmission.MT || _gearsRatio == null || _gearsRatio.Length == 0)
             return;
 
         if(_nowGear < _gearsRatio.Length - 1)
