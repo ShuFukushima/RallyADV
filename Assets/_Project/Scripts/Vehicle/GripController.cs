@@ -21,6 +21,15 @@ public class GripController : MonoBehaviour
     /// <summary>開発用の全体グリップ倍率（基準 1.0）</summary>
     private float _globalGripMultiplier = 1.0f;
 
+    /// <summary>摩擦円（Combined Slip）補正を有効にするか</summary>
+    private bool _enableFrictionCircle = false;
+
+    /// <summary>摩擦円補正の強さ（0 = 補正なし、1 = フル楕円補正）</summary>
+    private float _frictionCircleStrength = 0.70f;
+
+    /// <summary>片軸フルスリップ時でも相手軸に残す最低グリップ維持率（0.1〜1.0）</summary>
+    private float _frictionCircleMinRemain = 0.30f;
+
 #if UNITY_EDITOR
     /// <summary>警告を1回だけ出すために、警告済みの地面 GameObject を記録する</summary>
     private readonly HashSet<GameObject> _warnedGrounds = new HashSet<GameObject>();
@@ -85,6 +94,19 @@ public class GripController : MonoBehaviour
     }
 
     /// <summary>
+    /// 摩擦円（Combined Slip）補正の設定を受け取る。CarController.ApplyVehicleSettings から呼び出す
+    /// </summary>
+    /// <param name="enabled">摩擦円補正を有効にするか</param>
+    /// <param name="strength">補正の強さ（0〜1 へクランプ）</param>
+    /// <param name="minRemain">片軸フルスリップ時の相手軸最低維持率（0.1〜1.0 へクランプ）</param>
+    public void SetFrictionCircleSettings(bool enabled, float strength, float minRemain)
+    {
+        _enableFrictionCircle = enabled;
+        _frictionCircleStrength = Mathf.Clamp01(strength);
+        _frictionCircleMinRemain = Mathf.Clamp(minRemain, 0.1f, 1.0f);
+    }
+
+    /// <summary>
     /// 各車輪の接地地面からグリップを計算し、WheelCollider の stiffness を更新する。
     /// CarController の FixedUpdate から呼び出す
     /// </summary>
@@ -126,6 +148,13 @@ public class GripController : MonoBehaviour
                 float affinity = _tire.GetAffinity(surface);
                 forwardGrip = CalculateGrip(_setting.ForwardStiffness, _tire.Grip, affinity, surface.Value, _surfaceTable.MinimumGrip, _globalGripMultiplier);
                 sidewaysGrip = CalculateGrip(_setting.SidewaysStiffness, _tire.Grip, affinity, surface.Value, _surfaceTable.MinimumGrip, _globalGripMultiplier);
+
+                // 摩擦円補正が有効なら、縦・横スリップに応じて相手軸のグリップを楕円状に落とす（表に無いタグは維持）
+                if (_enableFrictionCircle && _frictionCircleStrength > 0f)
+                {
+                    ApplyFrictionCircle(hit, ref forwardGrip, ref sidewaysGrip, _surfaceTable.MinimumGrip);
+                }
+
                 surfaceName = surface.name;
             }
             else
@@ -180,6 +209,35 @@ public class GripController : MonoBehaviour
         }
 
         return grip;
+    }
+
+    /// <summary>
+    /// 縦・横スリップ比から Kamm 摩擦円の楕円補正を掛け、グリップが最低値を下回らないよう調整する。
+    /// GripStep から呼び出す
+    /// </summary>
+    /// <param name="hit">車輪の接地情報（forwardSlip / sidewaysSlip を参照）</param>
+    /// <param name="forwardGrip">補正対象の前後方向グリップ</param>
+    /// <param name="sidewaysGrip">補正対象の横方向グリップ</param>
+    /// <param name="minimumGrip">最低グリップ値（SurfaceTableSO の MinimumGrip）</param>
+    private void ApplyFrictionCircle(WheelHit hit, ref float forwardGrip, ref float sidewaysGrip, float minimumGrip)
+    {
+        // 極小値や 0 以下による 0 除算を防ぐため極大スリップの下限を 0.05 にそろえる
+        float forwardExtremum = Mathf.Max(0.05f, _setting.ForwardExtremumSlip);
+        float sidewaysExtremum = Mathf.Max(0.05f, _setting.SidewaysExtremumSlip);
+
+        // 各軸のスリップ使用率（0〜1）を求める
+        float forwardUsage = Mathf.Clamp01(Mathf.Abs(hit.forwardSlip) / forwardExtremum);
+        float sidewaysUsage = Mathf.Clamp01(Mathf.Abs(hit.sidewaysSlip) / sidewaysExtremum);
+
+        // 摩擦円の式 sqrt(1 - u^2) で相手軸に残るグリップ維持率を求め、最低維持率を下回らないようにする
+        float lateralRemain = Mathf.Max(_frictionCircleMinRemain, Mathf.Sqrt(Mathf.Max(0f, 1f - forwardUsage * forwardUsage)));
+        float longitudinalRemain = Mathf.Max(_frictionCircleMinRemain, Mathf.Sqrt(Mathf.Max(0f, 1f - sidewaysUsage * sidewaysUsage)));
+
+        // 補正の強さで 1.0（補正なし）と楕円維持率を補間し、最低グリップ以上で確定する
+        float sidewaysFactor = Mathf.Lerp(1.0f, lateralRemain, _frictionCircleStrength);
+        float forwardFactor = Mathf.Lerp(1.0f, longitudinalRemain, _frictionCircleStrength);
+        forwardGrip = Mathf.Max(minimumGrip, forwardGrip * forwardFactor);
+        sidewaysGrip = Mathf.Max(minimumGrip, sidewaysGrip * sidewaysFactor);
     }
 
     /// <summary>

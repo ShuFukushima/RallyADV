@@ -72,6 +72,50 @@ public class DevVehicleTuningSO : ScriptableObject
     [Range(0.01f, 1.0f)]
     [SerializeField] private float _cameraSmoothTime = 0.12f;
 
+    [Header("アンチロールバー(スタビライザー)")]
+    [Tooltip("アンチロールバーを有効にするか")]
+    [SerializeField] private bool _enableAntiRollBar = true;
+
+    [Tooltip("アンチロールバー剛性の全体倍率(倍)")]
+    [Range(0f, 3.0f)]
+    [SerializeField] private float _globalAntiRollMultiplier = 1.0f;
+
+    [Header("摩擦円(Combined Slip)")]
+    [Tooltip("縦横スリップの摩擦円補正を有効にするか")]
+    [SerializeField] private bool _enableFrictionCircle = true;
+
+    [Tooltip("摩擦円補正の強さ(比率。0=補正なし、1=フル楕円補正)")]
+    [Range(0f, 1.0f)]
+    [SerializeField] private float _frictionCircleStrength = 0.70f;
+
+    [Tooltip("片軸フルスリップ時でも相手軸に残す最低グリップ維持率(比率)")]
+    [Range(0.1f, 1.0f)]
+    [SerializeField] private float _frictionCircleMinRemain = 0.30f;
+
+    [Header("アッカーマン舵角")]
+    [Tooltip("左右前輪にアッカーマン舵角差を付けるか")]
+    [SerializeField] private bool _enableAckermann = true;
+
+    [Tooltip("アッカーマン適用率(比率。0=左右平行、1=100%アッカーマン)")]
+    [Range(0f, 1.0f)]
+    [SerializeField] private float _ackermannFactor = 1.0f;
+
+    [Header("車速感応ステアリング補助")]
+    [Tooltip("車速に応じて最大舵角を抑えるか")]
+    [SerializeField] private bool _enableSpeedSensitiveSteer = true;
+
+    [Tooltip("この車速以下は最大舵角を100%維持する(km/h)")]
+    [Range(0f, 100f)]
+    [SerializeField] private float _steerLimitStartSpeedKmh = 20f;
+
+    [Tooltip("この車速以上で最小舵角率に到達する(km/h)")]
+    [Range(20f, 250f)]
+    [SerializeField] private float _steerLimitMaxSpeedKmh = 100f;
+
+    [Tooltip("高速時の最大舵角率(比率。例: 0.25で25%)")]
+    [Range(0.05f, 1.0f)]
+    [SerializeField] private float _highSpeedSteerRatio = 0.25f;
+
     /// <summary>Play 中の Inspector 変更を検知するための更新カウンタ</summary>
     private int _revision;
 
@@ -124,6 +168,39 @@ public class DevVehicleTuningSO : ScriptableObject
 
     /// <summary>追従カメラの滑らかさ(秒)</summary>
     public float CameraSmoothTime => _cameraSmoothTime;
+
+    /// <summary>アンチロールバーを有効にするか</summary>
+    public bool EnableAntiRollBar => _enableAntiRollBar;
+
+    /// <summary>アンチロールバー剛性の全体倍率(倍)</summary>
+    public float GlobalAntiRollMultiplier => _globalAntiRollMultiplier;
+
+    /// <summary>縦横スリップの摩擦円補正を有効にするか</summary>
+    public bool EnableFrictionCircle => _enableFrictionCircle;
+
+    /// <summary>摩擦円補正の強さ(比率。0=補正なし、1=フル楕円補正)</summary>
+    public float FrictionCircleStrength => _frictionCircleStrength;
+
+    /// <summary>片軸フルスリップ時でも相手軸に残す最低グリップ維持率(比率)</summary>
+    public float FrictionCircleMinRemain => _frictionCircleMinRemain;
+
+    /// <summary>左右前輪にアッカーマン舵角差を付けるか</summary>
+    public bool EnableAckermann => _enableAckermann;
+
+    /// <summary>アッカーマン適用率(比率。0=左右平行、1=100%アッカーマン)</summary>
+    public float AckermannFactor => _ackermannFactor;
+
+    /// <summary>車速に応じて最大舵角を抑えるか</summary>
+    public bool EnableSpeedSensitiveSteer => _enableSpeedSensitiveSteer;
+
+    /// <summary>この車速以下は最大舵角を100%維持する(km/h)</summary>
+    public float SteerLimitStartSpeedKmh => _steerLimitStartSpeedKmh;
+
+    /// <summary>この車速以上で最小舵角率に到達する(km/h)</summary>
+    public float SteerLimitMaxSpeedKmh => _steerLimitMaxSpeedKmh;
+
+    /// <summary>高速時の最大舵角率(比率)</summary>
+    public float HighSpeedSteerRatio => _highSpeedSteerRatio;
 
     /// <summary>Inspector の値が更新された回数を表すカウンタ</summary>
     public int Revision => _revision;

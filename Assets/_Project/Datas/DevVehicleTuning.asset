@@ -28,3 +28,14 @@ MonoBehaviour:
   _cameraHeight: 1.7
   _cameraLookHeight: 0.9
   _cameraSmoothTime: 0.12
+  _enableAntiRollBar: 1
+  _globalAntiRollMultiplier: 1
+  _enableFrictionCircle: 1
+  _frictionCircleStrength: 0.7
+  _frictionCircleMinRemain: 0.3
+  _enableAckermann: 1
+  _ackermannFactor: 1
+  _enableSpeedSensitiveSteer: 1
+  _steerLimitStartSpeedKmh: 20
+  _steerLimitMaxSpeedKmh: 100
+  _highSpeedSteerRatio: 0.25

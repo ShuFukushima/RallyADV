@@ -133,6 +133,15 @@ public class VehicleSettingSO : ScriptableObject
     [Range(2000f, 15000f)]
     [SerializeField] private float _peakPowerRPM = 6500f;
 
+    [Header("実車アンチロールバー指標")]
+    [Tooltip("前輪バネ定数に対する前アンチロールバー剛性の比率(比率)")]
+    [Range(0f, 1.5f)]
+    [SerializeField] private float _frontAntiRollRatio = 0.35f;
+
+    [Tooltip("後輪バネ定数に対する後アンチロールバー剛性の比率(比率)")]
+    [Range(0f, 1.5f)]
+    [SerializeField] private float _rearAntiRollRatio = 0.25f;
+
     /// <summary>Play 中の Inspector 変更を検知するための更新カウンタ</summary>
     private int _revision;
 
@@ -223,6 +232,10 @@ public class VehicleSettingSO : ScriptableObject
     public float PeakPowerPs => _peakPowerPs;
     /// <summary>最高出力発生回転数(RPM)</summary>
     public float PeakPowerRPM => _peakPowerRPM;
+    /// <summary>前輪バネ定数に対する前アンチロールバー剛性の比率(比率)</summary>
+    public float FrontAntiRollRatio => _frontAntiRollRatio;
+    /// <summary>後輪バネ定数に対する後アンチロールバー剛性の比率(比率)</summary>
+    public float RearAntiRollRatio => _rearAntiRollRatio;
     /// <summary>Inspector の値が更新された回数を表すカウンタ</summary>
     public int Revision => _revision;
 

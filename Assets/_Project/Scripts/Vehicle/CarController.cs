@@ -62,12 +62,40 @@ public class CarController : MonoBehaviour
     private int _lastSettingRevision = -1;
     /// <summary>前回適用した DevVehicleTuningSO の更新カウンタ</summary>
     private int _lastDevTuningRevision = -1;
+    /// <summary>前アンチロールバーの剛性（N/m）</summary>
+    private float _frontAntiRollStiffness;
+    /// <summary>後アンチロールバーの剛性（N/m）</summary>
+    private float _rearAntiRollStiffness;
+    /// <summary>アッカーマン舵角計算に使うホイールベース（m）</summary>
+    private float _wheelbase = 2.340f;
+    /// <summary>アッカーマン舵角計算に使うフロントトレッド（m）</summary>
+    private float _frontTrack = 1.300f;
+    /// <summary>現在適用中のアンチロールバー有効フラグ</summary>
+    private bool _activeEnableAntiRollBar = true;
+    /// <summary>現在適用中のアッカーマン舵角有効フラグ</summary>
+    private bool _activeEnableAckermann = true;
+    /// <summary>現在適用中のアッカーマン適用率（0〜1）</summary>
+    private float _activeAckermannFactor = 1.0f;
+    /// <summary>現在適用中の車速感応ステアリング補助有効フラグ</summary>
+    private bool _activeEnableSpeedSensitiveSteer = false;
+    /// <summary>現在適用中の舵角制限開始車速（km/h）</summary>
+    private float _activeSteerLimitStartSpeedKmh = 20f;
+    /// <summary>現在適用中の最小舵角率到達車速（km/h）</summary>
+    private float _activeSteerLimitMaxSpeedKmh = 100f;
+    /// <summary>現在適用中の高速時最大舵角率（比率）</summary>
+    private float _activeHighSpeedSteerRatio = 0.25f;
 
     [Header("表示用")]
     [Tooltip("前輪1輪あたりの最大フットブレーキトルク（N·m）。Play 中の確認用で、入力しない")]
     [SerializeField] private float _displayFrontMaxBrakeTorque;
     [Tooltip("後輪1輪あたりの最大フットブレーキトルク（N·m）。Play 中の確認用で、入力しない")]
     [SerializeField] private float _displayRearMaxBrakeTorque;
+    [Tooltip("車速感応制限後の現在の最大舵角（度）。Play 中の確認用で、入力しない")]
+    [SerializeField] private float _displayEffectiveMaxSteerAngle;
+    [Tooltip("左前輪へ適用中の舵角（度）。Play 中の確認用で、入力しない")]
+    [SerializeField] private float _displayLeftSteerAngle;
+    [Tooltip("右前輪へ適用中の舵角（度）。Play 中の確認用で、入力しない")]
+    [SerializeField] private float _displayRightSteerAngle;
 
     /// <summary>
     /// 必須参照をまとめて確認し、実行時設定を各部品へ反映する。Unity の起動時に自動実行される
@@ -160,6 +188,35 @@ public class CarController : MonoBehaviour
         _activeSteerReturnSpeed = _devTuning != null ? _devTuning.SteerReturnSpeed : _steerReturnSpeed;
         _activeThrottleRiseSpeed = _devTuning != null ? _devTuning.ThrottleRiseSpeed : _throttleRiseSpeed;
 
+        // 仕様書 S005 の 3-4: アンチロールバー剛性と車体寸法をキャッシュする
+        _frontAntiRollStiffness = runtimeSetting.FrontAntiRollStiffness;
+        _rearAntiRollStiffness = runtimeSetting.RearAntiRollStiffness;
+        _wheelbase = runtimeSetting.Wheelbase;
+        _frontTrack = runtimeSetting.FrontTrack;
+
+        // 物理補強・車速ステア設定をキャッシュする（リアルタイム反映オフ時は起動時の値が維持される）
+        if (_devTuning != null)
+        {
+            _activeEnableAntiRollBar = _devTuning.EnableAntiRollBar;
+            _activeEnableAckermann = _devTuning.EnableAckermann;
+            _activeAckermannFactor = _devTuning.AckermannFactor;
+            _activeEnableSpeedSensitiveSteer = _devTuning.EnableSpeedSensitiveSteer;
+            _activeSteerLimitStartSpeedKmh = _devTuning.SteerLimitStartSpeedKmh;
+            _activeSteerLimitMaxSpeedKmh = _devTuning.SteerLimitMaxSpeedKmh;
+            _activeHighSpeedSteerRatio = _devTuning.HighSpeedSteerRatio;
+        }
+        else
+        {
+            // DevVehicleTuningSO 未設定時は車両本来の構造（アンチロール・アッカーマン）のみ有効にし、車速ステアは無効にする
+            _activeEnableAntiRollBar = true;
+            _activeEnableAckermann = true;
+            _activeAckermannFactor = 1.0f;
+            _activeEnableSpeedSensitiveSteer = false;
+            _activeSteerLimitStartSpeedKmh = 20f;
+            _activeSteerLimitMaxSpeedKmh = 100f;
+            _activeHighSpeedSteerRatio = 0.25f;
+        }
+
         // 前輪用・後輪用のサスペンション設定と摩擦カーブを組み立てる
         JointSpring frontSuspensionSpring = new JointSpring();
         frontSuspensionSpring.spring = runtimeSetting.FrontSpring;
@@ -227,11 +284,24 @@ public class CarController : MonoBehaviour
             }
         }
 
-        // GripController へ実行時設定・開発用全体グリップ倍率・選択タイヤを渡す
+        // GripController へ実行時設定・開発用全体グリップ倍率・摩擦円設定・選択タイヤを渡す
         if (_gripController != null)
         {
             _gripController.SetSetting(runtimeSetting);
             _gripController.SetGlobalGripMultiplier(_devTuning != null ? _devTuning.GlobalGripMultiplier : 1.0f);
+
+            // 仕様書 S005 の 3-4: 摩擦円設定を渡す（DevVehicleTuningSO 未設定時は無効にする）
+            if (_devTuning != null)
+            {
+                _gripController.SetFrictionCircleSettings(
+                    _devTuning.EnableFrictionCircle,
+                    _devTuning.FrictionCircleStrength,
+                    _devTuning.FrictionCircleMinRemain);
+            }
+            else
+            {
+                _gripController.SetFrictionCircleSettings(false, 0f, 0.3f);
+            }
 
             // タイヤ枠のパーツが選ばれていれば、基準タイヤを差し替える
             if (_tuningController != null && _tuningController.SelectedTire != null)
@@ -413,12 +483,25 @@ public class CarController : MonoBehaviour
 
         // 駆動輪1つのトルクは総トルク÷駆動輪数、フットブレーキは前後別に計算する
         float motor = allWheelTorque / (float)_driveWheelCount;
-        float steering = _maxSteeringAngle * _steeringInput;
+
+        // 仕様書 S005 の 3-4: 車速感応ステアリング制限で現在の最大舵角を求める
+        float effectiveMaxSteer = _maxSteeringAngle;
+        if (_activeEnableSpeedSensitiveSteer && _rb != null)
+        {
+            float currentSpeedKmh = _rb.linearVelocity.magnitude * 3.6f;
+            // 開始車速と到達車速が逆転・同値になっても安全に補間できるよう幅を最低 1 km/h 確保する
+            float maxSpeed = Mathf.Max(_activeSteerLimitStartSpeedKmh + 1f, _activeSteerLimitMaxSpeedKmh);
+            float speedT = Mathf.InverseLerp(_activeSteerLimitStartSpeedKmh, maxSpeed, currentSpeedKmh);
+            effectiveMaxSteer = _maxSteeringAngle * Mathf.Lerp(1.0f, _activeHighSpeedSteerRatio, speedT);
+        }
+        _displayEffectiveMaxSteerAngle = effectiveMaxSteer;
+        float centerSteering = effectiveMaxSteer * _steeringInput;
+
         float frontBrake = _frontMaxBrakeTorque * _brakeInput;
         float rearBrake = _rearMaxBrakeTorque * _brakeInput;
         float sideBrake = _maxSideBrakeTorque * _sideBrakeInput;
 
-        // トルク・ステアリング・前後別ブレーキを各車輪へ適用する
+        // トルク・アッカーマンステアリング・前後別ブレーキ・アンチロールバーを各車軸へ適用する
         foreach (AxleInfo axleInfo in _axleInfos)
         {
             if (axleInfo == null)
@@ -428,14 +511,18 @@ public class CarController : MonoBehaviour
 
             if (axleInfo.steering)
             {
+                // 左右前輪にアッカーマン幾何学の舵角差を付けて適用する
+                CalculateAckermannAngles(centerSteering, out float leftSteerAngle, out float rightSteerAngle);
                 if (axleInfo.leftWheel != null)
                 {
-                    axleInfo.leftWheel.steerAngle = steering;
+                    axleInfo.leftWheel.steerAngle = leftSteerAngle;
                 }
                 if (axleInfo.rightWheel != null)
                 {
-                    axleInfo.rightWheel.steerAngle = steering;
+                    axleInfo.rightWheel.steerAngle = rightSteerAngle;
                 }
+                _displayLeftSteerAngle = leftSteerAngle;
+                _displayRightSteerAngle = rightSteerAngle;
             }
             if (axleInfo.motor)
             {
@@ -459,6 +546,10 @@ public class CarController : MonoBehaviour
             {
                 axleInfo.rightWheel.brakeTorque = appliedBrake;
             }
+
+            // 前後それぞれのアンチロールバー反力を車体へ適用する
+            float antiRollStiffness = axleInfo.rearWheel ? _rearAntiRollStiffness : _frontAntiRollStiffness;
+            ApplyAntiRollBar(axleInfo.leftWheel, axleInfo.rightWheel, antiRollStiffness);
         }
 
         // トルク・ステアリング・ブレーキを入れたあとに、路面とタイヤに応じた各輪のグリップを更新する
@@ -466,6 +557,109 @@ public class CarController : MonoBehaviour
         {
             _gripController.GripStep(_wheels);
         }
+    }
+
+    /// <summary>
+    /// 中央舵角からアッカーマン幾何学に基づいて左右輪それぞれの舵角を算出する。
+    /// CarController の FixedUpdate から呼び出す
+    /// </summary>
+    /// <param name="centerAngleDeg">車速制限後の中央基準舵角（度、正が右旋回）</param>
+    /// <param name="leftAngleDeg">左前輪へ適用する舵角（度）</param>
+    /// <param name="rightAngleDeg">右前輪へ適用する舵角（度）</param>
+    private void CalculateAckermannAngles(float centerAngleDeg, out float leftAngleDeg, out float rightAngleDeg)
+    {
+        // 無効・適用率 0・直進付近・寸法不足のときは 0 除算や異常角を防ぐため左右平行の舵角を返す
+        if (!_activeEnableAckermann || _activeAckermannFactor <= 0f || Mathf.Abs(centerAngleDeg) < 0.01f || _wheelbase <= 0.1f || _frontTrack <= 0.1f)
+        {
+            leftAngleDeg = centerAngleDeg;
+            rightAngleDeg = centerAngleDeg;
+            return;
+        }
+
+        // 旋回半径 = ホイールベース ÷ tan(舵角) を求め、左右輪の軌跡半径差から内輪・外輪角を計算する
+        float absDeg = Mathf.Abs(centerAngleDeg);
+        float tanAngle = Mathf.Tan(absDeg * Mathf.Deg2Rad);
+        // tan が極小で 0 除算にならないよう安全に抜ける
+        if (tanAngle <= 0.0001f)
+        {
+            leftAngleDeg = centerAngleDeg;
+            rightAngleDeg = centerAngleDeg;
+            return;
+        }
+
+        float turnRadius = _wheelbase / tanAngle;
+        float halfTrack = _frontTrack * 0.5f;
+        float innerAngle = Mathf.Atan(_wheelbase / Mathf.Max(0.1f, turnRadius - halfTrack)) * Mathf.Rad2Deg;
+        float outerAngle = Mathf.Atan(_wheelbase / (turnRadius + halfTrack)) * Mathf.Rad2Deg;
+
+        // 適用率で平行舵角とアッカーマン舵角を補間し、異常角にならないよう 0〜65 度へ収める
+        float blendedInner = Mathf.Clamp(Mathf.Lerp(absDeg, innerAngle, _activeAckermannFactor), 0f, 65f);
+        float blendedOuter = Mathf.Clamp(Mathf.Lerp(absDeg, outerAngle, _activeAckermannFactor), 0f, 65f);
+
+        // 右旋回（正）なら左が外輪・右が内輪、左旋回（負）なら左が内輪・右が外輪
+        if (centerAngleDeg > 0f)
+        {
+            leftAngleDeg = blendedOuter;
+            rightAngleDeg = blendedInner;
+        }
+        else
+        {
+            leftAngleDeg = -blendedInner;
+            rightAngleDeg = -blendedOuter;
+        }
+    }
+
+    /// <summary>
+    /// 左右輪のサスペンション伸び量差からアンチロールバーの反力を計算し、車体 Rigidbody へ加える。
+    /// CarController の FixedUpdate から呼び出す
+    /// </summary>
+    /// <param name="leftWheel">対象車軸の左 WheelCollider</param>
+    /// <param name="rightWheel">対象車軸の右 WheelCollider</param>
+    /// <param name="stiffness">対象車軸のアンチロールバー剛性（N/m）</param>
+    private void ApplyAntiRollBar(WheelCollider leftWheel, WheelCollider rightWheel, float stiffness)
+    {
+        // 無効・剛性 0 以下・必須参照不足のときは力を加えない
+        if (!_activeEnableAntiRollBar || stiffness <= 0f || _rb == null || leftWheel == null || rightWheel == null)
+        {
+            return;
+        }
+
+        // 左右それぞれのサスペンション伸び量（m）と接地状態を取得する
+        float extensionL = GetWheelExtension(leftWheel, out bool groundedL);
+        float extensionR = GetWheelExtension(rightWheel, out bool groundedR);
+
+        // 反力(N) = (左の伸び量 - 右の伸び量)(m) × 剛性(N/m)
+        float antiRollForce = (extensionL - extensionR) * stiffness;
+
+        // 接地している側のみへ逆向きの反力を加えて車体のロールを抑える
+        if (groundedL)
+        {
+            _rb.AddForceAtPosition(leftWheel.transform.up * -antiRollForce, leftWheel.transform.position);
+        }
+        if (groundedR)
+        {
+            _rb.AddForceAtPosition(rightWheel.transform.up * antiRollForce, rightWheel.transform.position);
+        }
+    }
+
+    /// <summary>
+    /// 指定した車輪のサスペンション伸び量（m、0 = 最圧縮、suspensionDistance = 最伸長・非接地）を返す。
+    /// ApplyAntiRollBar から呼び出す
+    /// </summary>
+    /// <param name="wheel">計測対象の WheelCollider</param>
+    /// <param name="grounded">路面へ接地しているか</param>
+    /// <returns>サスペンションの伸び量（m）</returns>
+    private float GetWheelExtension(WheelCollider wheel, out bool grounded)
+    {
+        grounded = wheel.GetGroundHit(out WheelHit hit);
+        // 非接地またはストローク量が極小のときは 0 除算や異常値を避けて最伸長量を返す
+        if (!grounded || wheel.suspensionDistance <= 0.001f)
+        {
+            return Mathf.Max(0f, wheel.suspensionDistance);
+        }
+
+        // 接地点のローカル Y 座標からタイヤ半径を引いて、現在のサスペンション伸び量を求める
+        return Mathf.Clamp(-wheel.transform.InverseTransformPoint(hit.point).y - wheel.radius, 0f, wheel.suspensionDistance);
     }
 
     /// <summary>
