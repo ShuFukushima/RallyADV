@@ -126,3 +126,5 @@ MonoBehaviour:
   _peakTorqueRPM: 4000
   _peakPowerPs: 50
   _peakPowerRPM: 6500
+  _frontAntiRollRatio: 0.35
+  _rearAntiRollRatio: 0.25
