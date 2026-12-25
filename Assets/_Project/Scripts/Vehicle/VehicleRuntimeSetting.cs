@@ -15,10 +15,18 @@ public class VehicleRuntimeSetting
     private Vector3 _centerOfMass;
     /// <summary>最大舵角（度）</summary>
     private float _maxSteeringAngle;
-    /// <summary>最大フットブレーキトルク（N·m）</summary>
-    private float _maxBrakeTorque;
+    /// <summary>前輪1輪あたりの最大フットブレーキトルク（N·m）</summary>
+    private float _frontMaxBrakeTorque;
+    /// <summary>後輪1輪あたりの最大フットブレーキトルク（N·m）</summary>
+    private float _rearMaxBrakeTorque;
     /// <summary>最大サイドブレーキトルク（N·m）</summary>
     private float _maxSideBrakeTorque;
+    /// <summary>ホイールベース（m）</summary>
+    private float _wheelbase;
+    /// <summary>フロントトレッド（m）</summary>
+    private float _frontTrack;
+    /// <summary>実車諸元モードが有効か</summary>
+    private bool _useRealCarSpecs;
     /// <summary>車軸ごとの駆動輪フラグ配列</summary>
     private bool[] _axleMotor;
     /// <summary>車軸ごとの操舵輪フラグ配列</summary>
@@ -31,10 +39,14 @@ public class VehicleRuntimeSetting
     private float _wheelDampingRate;
     /// <summary>サスペンションのストローク量（m）</summary>
     private float _suspensionDistance;
-    /// <summary>サスペンションのバネ定数（N/m）</summary>
-    private float _spring;
-    /// <summary>サスペンションの減衰係数（N·s/m）</summary>
-    private float _damper;
+    /// <summary>前輪サスペンションのバネ定数（N/m）</summary>
+    private float _frontSpring;
+    /// <summary>後輪サスペンションのバネ定数（N/m）</summary>
+    private float _rearSpring;
+    /// <summary>前輪サスペンションの減衰係数（N·s/m）</summary>
+    private float _frontDamper;
+    /// <summary>後輪サスペンションの減衰係数（N·s/m）</summary>
+    private float _rearDamper;
     /// <summary>サスペンションの目標位置（0〜1）</summary>
     private float _targetPosition;
     /// <summary>前後摩擦カーブの極大スリップ</summary>
@@ -104,8 +116,19 @@ public class VehicleRuntimeSetting
     public float Mass => _mass;
     public Vector3 CenterOfMass => _centerOfMass;
     public float MaxSteeringAngle => _maxSteeringAngle;
-    public float MaxBrakeTorque => _maxBrakeTorque;
+    /// <summary>互換用：前輪1輪あたりの最大フットブレーキトルク（N·m）を返す</summary>
+    public float MaxBrakeTorque => _frontMaxBrakeTorque;
+    /// <summary>前輪1輪あたりの最大フットブレーキトルク（N·m）</summary>
+    public float FrontMaxBrakeTorque => _frontMaxBrakeTorque;
+    /// <summary>後輪1輪あたりの最大フットブレーキトルク（N·m）</summary>
+    public float RearMaxBrakeTorque => _rearMaxBrakeTorque;
     public float MaxSideBrakeTorque => _maxSideBrakeTorque;
+    /// <summary>ホイールベース（m）</summary>
+    public float Wheelbase => _wheelbase;
+    /// <summary>フロントトレッド（m）</summary>
+    public float FrontTrack => _frontTrack;
+    /// <summary>実車諸元モードが有効か</summary>
+    public bool UseRealCarSpecs => _useRealCarSpecs;
     public bool[] AxleMotor => _axleMotor;
     public bool[] AxleSteering => _axleSteering;
 
@@ -113,8 +136,18 @@ public class VehicleRuntimeSetting
     public float WheelRadius => _wheelRadius;
     public float WheelDampingRate => _wheelDampingRate;
     public float SuspensionDistance => _suspensionDistance;
-    public float Spring => _spring;
-    public float Damper => _damper;
+    /// <summary>互換用：前輪サスペンションのバネ定数（N/m）を返す</summary>
+    public float Spring => _frontSpring;
+    /// <summary>前輪サスペンションのバネ定数（N/m）</summary>
+    public float FrontSpring => _frontSpring;
+    /// <summary>後輪サスペンションのバネ定数（N/m）</summary>
+    public float RearSpring => _rearSpring;
+    /// <summary>互換用：前輪サスペンションの減衰係数（N·s/m）を返す</summary>
+    public float Damper => _frontDamper;
+    /// <summary>前輪サスペンションの減衰係数（N·s/m）</summary>
+    public float FrontDamper => _frontDamper;
+    /// <summary>後輪サスペンションの減衰係数（N·s/m）</summary>
+    public float RearDamper => _rearDamper;
     public float TargetPosition => _targetPosition;
     public float ForwardExtremumSlip => _forwardExtremumSlip;
     public float ForwardExtremumValue => _forwardExtremumValue;
@@ -162,6 +195,15 @@ public class VehicleRuntimeSetting
             _axleMotor = Array.Empty<bool>();
             _axleSteering = Array.Empty<bool>();
             _gearsRatio = Array.Empty<float>();
+            // 未設定時でも 0 や null で物理計算やカーブ評価が壊れないよう安全な初期値を入れる
+            _frontSpring = 100f;
+            _rearSpring = 100f;
+            _frontDamper = 10f;
+            _rearDamper = 10f;
+            _frontMaxBrakeTorque = 0f;
+            _rearMaxBrakeTorque = 0f;
+            _engineTorqueMultiplier = 1.0f;
+            _torqueCurve = CreateFallbackTorqueCurve();
             return;
         }
 
@@ -169,8 +211,10 @@ public class VehicleRuntimeSetting
         _mass = baseSetting.Mass;
         _centerOfMass = baseSetting.CenterOfMass;
         _maxSteeringAngle = baseSetting.MaxSteeringAngle;
-        _maxBrakeTorque = baseSetting.MaxBrakeTorque;
         _maxSideBrakeTorque = baseSetting.MaxSideBrakeTorque;
+        _wheelbase = baseSetting.Wheelbase;
+        _frontTrack = baseSetting.FrontTrack;
+        _useRealCarSpecs = baseSetting.UseRealCarSpecs;
         _axleMotor = baseSetting.AxleMotor != null ? (bool[])baseSetting.AxleMotor.Clone() : Array.Empty<bool>();
         _axleSteering = baseSetting.AxleSteering != null ? (bool[])baseSetting.AxleSteering.Clone() : Array.Empty<bool>();
 
@@ -178,8 +222,6 @@ public class VehicleRuntimeSetting
         _wheelRadius = baseSetting.WheelRadius;
         _wheelDampingRate = baseSetting.WheelDampingRate;
         _suspensionDistance = baseSetting.SuspensionDistance;
-        _spring = baseSetting.Spring;
-        _damper = baseSetting.Damper;
         _targetPosition = baseSetting.TargetPosition;
         _forwardExtremumSlip = baseSetting.ForwardExtremumSlip;
         _forwardExtremumValue = baseSetting.ForwardExtremumValue;
@@ -206,6 +248,110 @@ public class VehicleRuntimeSetting
         _baseInternalResistance = baseSetting.BaseInternalResistance;
         _coefficientInternalResistance = baseSetting.CoefficientInternalResistance;
         _engineTorqueMultiplier = 1.0f;
+
+        // 実車諸元モードがオンなら公開諸元と基本指標から物理値を自動算出する
+        if (baseSetting.UseRealCarSpecs)
+        {
+            // ゼロ除算や極端な設定値を防ぐための異常値ガード
+            float safeMass = Mathf.Max(100f, baseSetting.Mass);
+            float safeFrontDist = Mathf.Clamp(baseSetting.FrontWeightDistribution, 0.30f, 0.75f);
+            float safeWheelbase = Mathf.Max(1.0f, baseSetting.Wheelbase);
+            float safeFrontFreq = Mathf.Max(0.5f, baseSetting.FrontRideFrequencyHz);
+            float safeRearFreq = Mathf.Max(0.5f, baseSetting.RearRideFrequencyHz);
+            float safeDampRatio = Mathf.Max(0.1f, baseSetting.DampingRatio);
+            float safeDecelG = Mathf.Max(0.1f, baseSetting.BrakeMaxDecelG);
+            float safeBrakeBias = Mathf.Clamp(baseSetting.FrontBrakeBias, 0.50f, 0.90f);
+            _wheelbase = safeWheelbase;
+
+            // 1. タイヤ半径 = リム半径 + タイヤサイドウォール高さ
+            float sidewallM = (baseSetting.TireWidthMm * 0.001f) * (baseSetting.TireAspectRatio * 0.01f);
+            float rimRadiusM = (baseSetting.RimDiameterInch * 0.0254f) * 0.5f;
+            _wheelRadius = Mathf.Max(0.1f, rimRadiusM + sidewallM);
+
+            // 2. 最大舵角（最小回転半径とホイールベース・トレッドからアッカーマン幾何学で逆算）
+            float rSqMinusLSq = baseSetting.MinTurningRadius * baseSetting.MinTurningRadius - safeWheelbase * safeWheelbase;
+            if (rSqMinusLSq > 0.01f)
+            {
+                float rRear = Mathf.Sqrt(rSqMinusLSq) - baseSetting.FrontTrack * 0.5f;
+                // 有効な旋回半径が求まる場合のみ角度へ換算し、そうでなければ安全な 35 度へ戻す
+                if (rRear > 0.1f)
+                {
+                    _maxSteeringAngle = Mathf.Clamp(Mathf.Atan(safeWheelbase / rRear) * Mathf.Rad2Deg, 10f, 60f);
+                }
+                else
+                {
+                    _maxSteeringAngle = 35f;
+                }
+            }
+            else
+            {
+                _maxSteeringAngle = 35f;
+            }
+
+            // 3. 重心位置（前軸重量配分が 0.5 より大きいほど前寄り＝ +Z 方向）
+            float comZ = (safeFrontDist - 0.5f) * safeWheelbase;
+            _centerOfMass = new Vector3(baseSetting.CenterOfMass.x, baseSetting.CenterOfMass.y, comZ);
+
+            // 4. 前後別サスペンション（1輪あたりばね上質量と固有振動数・減衰比から算出）
+            // バネ定数 k = m × (2πf)²、ダンパー c = 2ζ√(km)
+            float frontCornerMass = Mathf.Max(20f, safeMass * safeFrontDist * 0.5f);
+            float rearCornerMass = Mathf.Max(20f, safeMass * (1f - safeFrontDist) * 0.5f);
+            float twoPiFront = 2f * Mathf.PI * safeFrontFreq;
+            float twoPiRear = 2f * Mathf.PI * safeRearFreq;
+            _frontSpring = Mathf.Max(100f, frontCornerMass * twoPiFront * twoPiFront);
+            _rearSpring = Mathf.Max(100f, rearCornerMass * twoPiRear * twoPiRear);
+            _frontDamper = Mathf.Max(10f, 2f * safeDampRatio * Mathf.Sqrt(_frontSpring * frontCornerMass));
+            _rearDamper = Mathf.Max(10f, 2f * safeDampRatio * Mathf.Sqrt(_rearSpring * rearCornerMass));
+
+            // 5. 前後別フットブレーキトルク（総制動力 × タイヤ半径 を前後配分して左右2輪で等分）
+            float totalBrakeForceN = safeMass * 9.80665f * safeDecelG;
+            float totalBrakeTorqueNm = totalBrakeForceN * _wheelRadius;
+            _frontMaxBrakeTorque = Mathf.Max(0f, (totalBrakeTorqueNm * safeBrakeBias) * 0.5f);
+            _rearMaxBrakeTorque = Mathf.Max(0f, (totalBrakeTorqueNm * (1f - safeBrakeBias)) * 0.5f);
+
+            // 6. トルクカーブ自動生成（オンかつ公称値の関係が正常なときのみ生成）
+            if (baseSetting.AutoGenerateTorqueCurve &&
+                baseSetting.PeakPowerRPM > baseSetting.PeakTorqueRPM &&
+                baseSetting.PeakTorqueRPM > baseSetting.IdleRPM &&
+                baseSetting.IdleRPM > 0f &&
+                baseSetting.PeakPowerPs > 0f &&
+                baseSetting.PeakTorqueNm > 0f)
+            {
+                // 最高出力点のトルク(N·m) = 出力(W) ÷ 角速度(rad/s)（1 PS = 735.49875 W）
+                float torqueAtPeakPower = (baseSetting.PeakPowerPs * 735.49875f) / (2f * Mathf.PI * baseSetting.PeakPowerRPM / 60f);
+                float redlineRPM = Mathf.Max(baseSetting.RevLimitRPM, baseSetting.PeakPowerRPM + 200f);
+                Keyframe[] keys = new Keyframe[]
+                {
+                    new Keyframe(0f, baseSetting.PeakTorqueNm * 0.35f),
+                    new Keyframe(baseSetting.IdleRPM, baseSetting.PeakTorqueNm * 0.55f),
+                    new Keyframe(baseSetting.PeakTorqueRPM, baseSetting.PeakTorqueNm),
+                    new Keyframe(baseSetting.PeakPowerRPM, torqueAtPeakPower),
+                    new Keyframe(redlineRPM, torqueAtPeakPower * 0.90f)
+                };
+                AnimationCurve generatedCurve = new AnimationCurve(keys);
+                for (int i = 0; i < generatedCurve.length; i++)
+                {
+                    generatedCurve.SmoothTangents(i, 0f);
+                }
+                _torqueCurve = generatedCurve;
+            }
+        }
+        else
+        {
+            // 手入力モードでは既存の単一値を前後それぞれへそのまま設定する
+            _frontSpring = baseSetting.Spring;
+            _rearSpring = baseSetting.Spring;
+            _frontDamper = baseSetting.Damper;
+            _rearDamper = baseSetting.Damper;
+            _frontMaxBrakeTorque = baseSetting.MaxBrakeTorque;
+            _rearMaxBrakeTorque = baseSetting.MaxBrakeTorque;
+        }
+
+        // トルクカーブが未設定のまま残った場合は、EngineModel での NullReferenceException を防ぐ安全カーブを入れる
+        if (_torqueCurve == null)
+        {
+            _torqueCurve = CreateFallbackTorqueCurve();
+        }
 
         // ドライブトレイン設定をコピーする（GearsRatio は元アセットを汚さないよう複製する）
         _gearsRatio = baseSetting.GearsRatio != null ? (float[])baseSetting.GearsRatio.Clone() : Array.Empty<float>();
@@ -260,14 +406,17 @@ public class VehicleRuntimeSetting
             }
         }
 
-        // 最終値 = 基準値 * 乗算の積 + 加算の和 として各項目を更新し、仕様書 S002 の仮安全ガードでクランプする
+        // 最終値 = 基準値 * 乗算の積 + 加算の和 として各項目を更新し、安全ガードでクランプする（前後別項目は両方に適用）
         _mass = Mathf.Max(100f, CalculateFinalStat(_mass, VehicleStatType.Mass, multiplyFactors, addOffsets));
-        _maxBrakeTorque = Mathf.Max(0f, CalculateFinalStat(_maxBrakeTorque, VehicleStatType.MaxBrakeTorque, multiplyFactors, addOffsets));
+        _frontMaxBrakeTorque = Mathf.Max(0f, CalculateFinalStat(_frontMaxBrakeTorque, VehicleStatType.MaxBrakeTorque, multiplyFactors, addOffsets));
+        _rearMaxBrakeTorque = Mathf.Max(0f, CalculateFinalStat(_rearMaxBrakeTorque, VehicleStatType.MaxBrakeTorque, multiplyFactors, addOffsets));
         _maxSideBrakeTorque = Mathf.Max(0f, CalculateFinalStat(_maxSideBrakeTorque, VehicleStatType.MaxSideBrakeTorque, multiplyFactors, addOffsets));
         _maxSteeringAngle = Mathf.Clamp(CalculateFinalStat(_maxSteeringAngle, VehicleStatType.MaxSteeringAngle, multiplyFactors, addOffsets), 0f, 80f);
 
-        _spring = Mathf.Max(100f, CalculateFinalStat(_spring, VehicleStatType.Spring, multiplyFactors, addOffsets));
-        _damper = Mathf.Max(10f, CalculateFinalStat(_damper, VehicleStatType.Damper, multiplyFactors, addOffsets));
+        _frontSpring = Mathf.Max(100f, CalculateFinalStat(_frontSpring, VehicleStatType.Spring, multiplyFactors, addOffsets));
+        _rearSpring = Mathf.Max(100f, CalculateFinalStat(_rearSpring, VehicleStatType.Spring, multiplyFactors, addOffsets));
+        _frontDamper = Mathf.Max(10f, CalculateFinalStat(_frontDamper, VehicleStatType.Damper, multiplyFactors, addOffsets));
+        _rearDamper = Mathf.Max(10f, CalculateFinalStat(_rearDamper, VehicleStatType.Damper, multiplyFactors, addOffsets));
         _suspensionDistance = Mathf.Clamp(CalculateFinalStat(_suspensionDistance, VehicleStatType.SuspensionDistance, multiplyFactors, addOffsets), 0.01f, 1.0f);
         _targetPosition = Mathf.Clamp(CalculateFinalStat(_targetPosition, VehicleStatType.TargetPosition, multiplyFactors, addOffsets), 0f, 1f);
 
@@ -282,6 +431,41 @@ public class VehicleRuntimeSetting
         _finalRatio = Mathf.Max(0.1f, CalculateFinalStat(_finalRatio, VehicleStatType.FinalRatio, multiplyFactors, addOffsets));
         _transmissionEfficiency = Mathf.Clamp(CalculateFinalStat(_transmissionEfficiency, VehicleStatType.TransmissionEfficiency, multiplyFactors, addOffsets), 0f, 1f);
         _maxClutchTorque = Mathf.Max(0f, CalculateFinalStat(_maxClutchTorque, VehicleStatType.MaxClutchTorque, multiplyFactors, addOffsets));
+    }
+
+    /// <summary>
+    /// 開発用の一括調整倍率を最終値へ適用し、下限ガードでクランプする。
+    /// VehicleTuningController.BuildRuntimeSetting または CarController.ApplyVehicleSettings から呼び出す
+    /// </summary>
+    /// <param name="devTuning">開発用一括調整アセット（null なら何もしない）</param>
+    public void ApplyDevTuning(DevVehicleTuningSO devTuning)
+    {
+        if (devTuning == null)
+        {
+            return;
+        }
+
+        // 前後ブレーキ・前後サスペンション・エンジン発生トルクへ開発用全体倍率を掛ける
+        _frontMaxBrakeTorque = Mathf.Max(0f, _frontMaxBrakeTorque * devTuning.GlobalBrakeMultiplier);
+        _rearMaxBrakeTorque = Mathf.Max(0f, _rearMaxBrakeTorque * devTuning.GlobalBrakeMultiplier);
+        _frontSpring = Mathf.Max(100f, _frontSpring * devTuning.GlobalSuspensionStiffnessMultiplier);
+        _rearSpring = Mathf.Max(100f, _rearSpring * devTuning.GlobalSuspensionStiffnessMultiplier);
+        _frontDamper = Mathf.Max(10f, _frontDamper * devTuning.GlobalSuspensionDamperMultiplier);
+        _rearDamper = Mathf.Max(10f, _rearDamper * devTuning.GlobalSuspensionDamperMultiplier);
+        _engineTorqueMultiplier = Mathf.Max(0.1f, _engineTorqueMultiplier * devTuning.GlobalEngineTorqueMultiplier);
+    }
+
+    /// <summary>
+    /// トルクカーブ未設定時に NullReferenceException を防ぐ安全な定数カーブを生成する。
+    /// VehicleRuntimeSetting のコンストラクタから呼び出す
+    /// </summary>
+    /// <returns>0〜7000 RPM で 10 N·m を返すフォールバック用 AnimationCurve</returns>
+    private static AnimationCurve CreateFallbackTorqueCurve()
+    {
+        // 仕様書 S004 の 3-3: (0, 10)〜(7000, 10) の定数カーブを返す
+        return new AnimationCurve(
+            new Keyframe(0f, 10f),
+            new Keyframe(7000f, 10f));
     }
 
     /// <summary>

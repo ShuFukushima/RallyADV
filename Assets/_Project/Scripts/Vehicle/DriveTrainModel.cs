@@ -3,11 +3,15 @@ using UnityEngine;
 // クラッチ・ギア・ファイナル・タイヤの回転までを表すモデル
 public class DriveTrainModel : MonoBehaviour
 {
+    /// <summary>
+    /// トランスミッションの種類。
+    /// Unity は列挙型を整数番号でアセットに保存するため、既存項目の番号は変更せず、追加は必ず末尾に行う
+    /// </summary>
     [Tooltip("トランスミッションの種類（AT・MT）")]
     public enum Transmission
     {
-        AT,
-        MT
+        AT = 0,
+        MT = 1
     }
 
     [Tooltip("車輪の回転数（CarControllerから取得）")]
@@ -61,12 +65,19 @@ public class DriveTrainModel : MonoBehaviour
     [Header("参照")]
     [SerializeField] private EngineModel _engine;
     private VehicleRuntimeSetting _setting;
+    /// <summary>初期設定として保持する変速方式</summary>
+    private Transmission _defaultTransmission;
+    /// <summary>初期変速方式をすでに保存したか</summary>
+    private bool _hasDefaultTransmission;
 
     /// <summary>
-    /// 必須参照の設定漏れを初期化する前に確認する。Unity の起動時に自動実行される
+    /// 必須参照の設定漏れを確認し、初期変速方式を保存する。Unity の起動時に自動実行される
     /// </summary>
     private void Awake()
     {
+        // CarController.Awake より先に走っても後から走っても、元の変速方式を1回だけ保存する
+        CaptureDefaultTransmissionIfNeeded();
+
         // エンジンモデルの参照が未設定ならエラーを出す（途中 return は置かない）
         if (_engine == null)
         {
@@ -156,8 +167,9 @@ public class DriveTrainModel : MonoBehaviour
         // クラッチトルク = 回転差 * 係数
         _currentClutchTorque = _rotateDiff * _clutchCoefficient;
 
-        // 接続率をエンジンRPMで変更する
-        float clutchConnectRate = Mathf.InverseLerp(_clutchEngageStartRPM, _clutchFullEngageRPM, _engineRPM);
+        // エンジン回転数と車体速度換算 RPM の大きい方を使い、減速中もエンジンブレーキが効くようにクラッチをつなぐ
+        float effectiveClutchRPM = Mathf.Max(_engineRPM, _engineRPMFromSpeed);
+        float clutchConnectRate = Mathf.InverseLerp(_clutchEngageStartRPM, _clutchFullEngageRPM, effectiveClutchRPM);
         _clutchConnectRate = clutchConnectRate;
 
         // 範囲内に収め、接続率をかける
@@ -248,6 +260,41 @@ public class DriveTrainModel : MonoBehaviour
         if (_nowGear > 1)
         {
             _nowGear--;
+        }
+    }
+
+    /// <summary>
+    /// 開発用の一括調整などで変速方式を一時的に上書きする。CarController から呼び出す
+    /// </summary>
+    /// <param name="transmission">上書きする変速方式</param>
+    public void SetTransmission(Transmission transmission)
+    {
+        // 上書き前に必ず初期変速方式を控えておき、あとで元に戻せるようにする
+        CaptureDefaultTransmissionIfNeeded();
+        _transmission = transmission;
+    }
+
+    /// <summary>
+    /// 変速方式を初期設定の値へ戻す。CarController から呼び出す
+    /// </summary>
+    public void ResetTransmissionToDefault()
+    {
+        // Awake より先に呼ばれた場合でも安全に初期値を控えてから復元する
+        CaptureDefaultTransmissionIfNeeded();
+        _transmission = _defaultTransmission;
+    }
+
+    /// <summary>
+    /// 初期変速方式が未保存であれば現在の値を1回だけ保存する。
+    /// Awake / SetTransmission / ResetTransmissionToDefault の先頭から呼び出す
+    /// </summary>
+    private void CaptureDefaultTransmissionIfNeeded()
+    {
+        // すでに保存済みなら上書きせず、起動時の変速方式を維持する
+        if (!_hasDefaultTransmission)
+        {
+            _defaultTransmission = _transmission;
+            _hasDefaultTransmission = true;
         }
     }
 

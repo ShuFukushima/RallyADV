@@ -43,11 +43,23 @@ public class VehicleTuningController : MonoBehaviour
 
     /// <summary>
     /// 基準車両設定から装着パーツの効果を合算した VehicleRuntimeSetting を組み立てて返す。
-    /// Unity の Awake 実行順に依存しないよう、CarController の Awake から呼び出す
+    /// 開発用の一括調整を使わない既存呼び出し元との互換用オーバーロード
     /// </summary>
     /// <param name="baseSetting">基準となる車両設定アセット</param>
     /// <returns>合算済みの実行時設定。baseSetting が null の場合は null</returns>
     public VehicleRuntimeSetting BuildRuntimeSetting(VehicleSettingSO baseSetting)
+    {
+        return BuildRuntimeSetting(baseSetting, null);
+    }
+
+    /// <summary>
+    /// 基準車両設定から装着パーツの効果を合算し、続けて開発用一括調整倍率を掛けた VehicleRuntimeSetting を組み立てて返す。
+    /// Unity の Awake 実行順に依存しないよう、CarController から呼び出す
+    /// </summary>
+    /// <param name="baseSetting">基準となる車両設定アセット</param>
+    /// <param name="devTuning">開発用一括調整アセット（未設定ならパーツ合算値のみ）</param>
+    /// <returns>合算済みの実行時設定。baseSetting が null の場合は null</returns>
+    public VehicleRuntimeSetting BuildRuntimeSetting(VehicleSettingSO baseSetting, DevVehicleTuningSO devTuning)
     {
         if (baseSetting == null)
         {
@@ -137,13 +149,19 @@ public class VehicleTuningController : MonoBehaviour
         // 集めた性能変化を実行時設定へ合算する
         runtimeSetting.ApplyModifiers(allModifiers);
 
-        // 決定したタイヤと Inspector 表示用フィールドを更新する
+        // 開発用の一括調整アセットが渡されていれば、パーツ合算後の最終値へ全体倍率を掛ける
+        if (devTuning != null)
+        {
+            runtimeSetting.ApplyDevTuning(devTuning);
+        }
+
+        // 決定したタイヤと Inspector 表示用フィールド（前後別項目の代表値は前輪側）を更新する
         _selectedTire = selectedTire;
         _currentMass = runtimeSetting.Mass;
-        _currentMaxBrakeTorque = runtimeSetting.MaxBrakeTorque;
+        _currentMaxBrakeTorque = runtimeSetting.FrontMaxBrakeTorque;
         _currentMaxSideBrakeTorque = runtimeSetting.MaxSideBrakeTorque;
-        _currentSpring = runtimeSetting.Spring;
-        _currentDamper = runtimeSetting.Damper;
+        _currentSpring = runtimeSetting.FrontSpring;
+        _currentDamper = runtimeSetting.FrontDamper;
         _currentEngineTorqueMultiplier = runtimeSetting.EngineTorqueMultiplier;
         _currentRevLimitRPM = runtimeSetting.RevLimitRPM;
         _currentTireName = _selectedTire != null ? _selectedTire.name : "基本設定のまま";

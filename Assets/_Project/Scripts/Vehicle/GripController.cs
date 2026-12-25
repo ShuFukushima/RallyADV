@@ -18,6 +18,9 @@ public class GripController : MonoBehaviour
     /// <summary>車両の実行時設定。CarController の Awake から SetSetting で受け取る</summary>
     private VehicleRuntimeSetting _setting;
 
+    /// <summary>開発用の全体グリップ倍率（基準 1.0）</summary>
+    private float _globalGripMultiplier = 1.0f;
+
 #if UNITY_EDITOR
     /// <summary>警告を1回だけ出すために、警告済みの地面 GameObject を記録する</summary>
     private readonly HashSet<GameObject> _warnedGrounds = new HashSet<GameObject>();
@@ -72,6 +75,16 @@ public class GripController : MonoBehaviour
     }
 
     /// <summary>
+    /// 開発用の全体グリップ倍率を設定する。CarController.ApplyVehicleSettings から呼び出す
+    /// </summary>
+    /// <param name="multiplier">全タイヤ・全路面に掛ける倍率（0.1 未満には下げない）</param>
+    public void SetGlobalGripMultiplier(float multiplier)
+    {
+        // グリップが完全に消えないよう下限を 0.1 にそろえて保持する
+        _globalGripMultiplier = Mathf.Max(0.1f, multiplier);
+    }
+
+    /// <summary>
     /// 各車輪の接地地面からグリップを計算し、WheelCollider の stiffness を更新する。
     /// CarController の FixedUpdate から呼び出す
     /// </summary>
@@ -111,8 +124,8 @@ public class GripController : MonoBehaviour
             {
                 // 表にあれば、タイヤと路面の相性を取得して前後・横それぞれのグリップを計算する
                 float affinity = _tire.GetAffinity(surface);
-                forwardGrip = CalculateGrip(_setting.ForwardStiffness, _tire.Grip, affinity, surface.Value, _surfaceTable.MinimumGrip);
-                sidewaysGrip = CalculateGrip(_setting.SidewaysStiffness, _tire.Grip, affinity, surface.Value, _surfaceTable.MinimumGrip);
+                forwardGrip = CalculateGrip(_setting.ForwardStiffness, _tire.Grip, affinity, surface.Value, _surfaceTable.MinimumGrip, _globalGripMultiplier);
+                sidewaysGrip = CalculateGrip(_setting.SidewaysStiffness, _tire.Grip, affinity, surface.Value, _surfaceTable.MinimumGrip, _globalGripMultiplier);
                 surfaceName = surface.name;
             }
             else
@@ -153,11 +166,12 @@ public class GripController : MonoBehaviour
     /// <param name="affinity">タイヤと路面の相性倍率</param>
     /// <param name="surfaceValue">路面の値（SurfaceDataSO の Value）</param>
     /// <param name="minimumGrip">最低グリップ値（SurfaceTableSO の MinimumGrip）</param>
+    /// <param name="globalGripMultiplier">開発用の全体グリップ倍率（基準 1.0）</param>
     /// <returns>最低グリップ以上にそろえた最終グリップ値</returns>
-    private float CalculateGrip(float baseStiffness, float tireGrip, float affinity, float surfaceValue, float minimumGrip)
+    private float CalculateGrip(float baseStiffness, float tireGrip, float affinity, float surfaceValue, float minimumGrip, float globalGripMultiplier)
     {
-        // 仕様書 S001 の 2. 選んだ案と理由: グリップ = 車の基本値 × タイヤの強さ × 路面との相性 × 路面の値
-        float grip = baseStiffness * tireGrip * affinity * surfaceValue;
+        // グリップ = 車の基本値 × タイヤの強さ × 路面との相性 × 路面の値 × 開発用全体グリップ倍率
+        float grip = baseStiffness * tireGrip * affinity * surfaceValue * globalGripMultiplier;
 
         // 計算結果が最低グリップを下回ったら、摩擦が消えないように最低グリップにそろえる
         if (grip < minimumGrip)
