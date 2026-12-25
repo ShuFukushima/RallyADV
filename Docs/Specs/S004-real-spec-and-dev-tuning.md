@@ -274,8 +274,8 @@
 | `_dampingRatio` | `0.60` | 無次元 | `TestVehicleSO.asset` | 算出ダンパー: 前 ≈ `2,173`、後 ≈ `1,492 N·s/m` |
 | `_brakeMaxDecelG` / `_frontBrakeBias` | `0.95` / `0.70` | G / 比率 | `TestVehicleSO.asset` | 算出ブレーキ: 前1輪 ≈ `594 N·m`、後1輪 ≈ `255 N·m` |
 | `_autoGenerateTorqueCurve` | `false` | bool | `TestVehicleSO.asset` | 既存3G83公称カーブ使用(公称値 `62 N·m @ 4000` / `50 PS @ 6500` も入力) |
-| `_clutchCoefficient` / `_maxClutchTorque` | `0.25` / `130` | N·m/RPM / N·m | `TestVehicleSO.asset` | 実車容量(最大トルクの約2.1倍、滑りすぎ解消) |
-| `_clutchEngageStartRPM` / `_clutchFullEngageRPM` | `900` / `1800` | RPM | `TestVehicleSO.asset` | 実車発進の半クラ域(3000 → 1800) |
+| `_clutchCoefficient` / `_maxClutchTorque` | `0.05` / `100` | N·m/RPM / N·m | `TestVehicleSO.asset` | 1速発振を防ぐ安定値(Play実測検証済み) |
+| `_clutchEngageStartRPM` / `_clutchFullEngageRPM` | `900` / `2200` | RPM | `TestVehicleSO.asset` | 発進の半クラ域(3000 → 2200) |
 | `_enableLiveUpdate` | `true` | bool | `DevVehicleTuning.asset` | Play 中リアルタイム反映 ON |
 | `_steerSpeed` / `_steerReturnSpeed` / `_throttleRiseSpeed` | `2.5` / `4.0` / `4.0` | 1/秒 | `DevVehicleTuning.asset` | ボタン操作の初期値 |
 | 開発用全体倍率 5項目 | すべて `1.0` | 倍 | `DevVehicleTuning.asset` | 基準状態は実車計算値そのまま |
@@ -333,3 +333,15 @@ Unity の `VehicleTest` シーン(`TestCourse_v01`)で確かめる項目(ノー�
 ## 9. 未決定
 
 - なし(2026-12-25 にユーザーから「案1・2段階・おすすめで」承認済み。コールドリードで見つかった仕様の穴・実行順バグ・数値検算ズレもすべて 3〜7節へ反映して解消)
+
+## 10. 実装前確認での回答と Play 検証での追加修正
+
+### 実装前確認での回答(2026-12-25)
+1. `VehicleTuningController` の表示用フィールドは既存を維持し、前輪代表値(`FrontMaxBrakeTorque` / `FrontSpring` / `FrontDamper`)を反映する。
+2. `CarController.ApplyVehicleSettings()` の前後判定は既存 `axleInfo.rearWheel` で行う。
+3. `CarController` の参照エラーログは `Awake` で全参照チェックして1回だけ出力し、`ApplyVehicleSettings()` 内では重複ログを出さない。
+
+### Play 検証で見つかった発振への修正(2026-12-25)
+- Play 確認で AT が 1速からシフトアップしない現象が発生。実走ログ計測の結果、Unity `WheelCollider` のデフォルト `ConfigureVehicleSubsteps(5f, 12, 1)` により時速 `18.0 km/h (= 5.0 m/s)` を超えた瞬間に物理サブステップが 12 → 1 へ減少し、実車タイヤ半径(`0.2604 m`)× 1速ギア比(`18.4`)× クラッチ係数との組み合わせで車輪 RPM が毎フレーム発振し 18.5 km/h で頭打ちになっていたことが判明。
+- 対策として `CarController.ApplyWheelSettings` に `wheel.ConfigureVehicleSubsteps(5f, 12, 15);` を追加し、`TestVehicleSO.asset` のクラッチ値を安定値(`_clutchCoefficient = 0.05`, `_maxClutchTorque = 100`, `_clutchFullEngageRPM = 2200`)へ調整した。
+
