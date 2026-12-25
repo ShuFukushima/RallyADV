@@ -261,6 +261,9 @@ public class CarController : MonoBehaviour
             return;
         }
 
+        // 高速域（5 m/s = 18 km/h 以上）で WheelCollider のサブステップが 1 に落ちて車輪回転が発振するのを防ぐ
+        wheel.ConfigureVehicleSubsteps(5f, 12, 15);
+
         wheel.radius = runtimeSetting.WheelRadius;
         wheel.wheelDampingRate = runtimeSetting.WheelDampingRate;
         wheel.suspensionDistance = runtimeSetting.SuspensionDistance;
