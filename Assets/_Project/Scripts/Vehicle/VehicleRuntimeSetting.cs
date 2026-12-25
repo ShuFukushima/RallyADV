@@ -47,6 +47,10 @@ public class VehicleRuntimeSetting
     private float _frontDamper;
     /// <summary>後輪サスペンションの減衰係数（N·s/m）</summary>
     private float _rearDamper;
+    /// <summary>前アンチロールバーの剛性（N/m）</summary>
+    private float _frontAntiRollStiffness;
+    /// <summary>後アンチロールバーの剛性（N/m）</summary>
+    private float _rearAntiRollStiffness;
     /// <summary>サスペンションの目標位置（0〜1）</summary>
     private float _targetPosition;
     /// <summary>前後摩擦カーブの極大スリップ</summary>
@@ -148,6 +152,10 @@ public class VehicleRuntimeSetting
     public float FrontDamper => _frontDamper;
     /// <summary>後輪サスペンションの減衰係数（N·s/m）</summary>
     public float RearDamper => _rearDamper;
+    /// <summary>前アンチロールバーの剛性（N/m）</summary>
+    public float FrontAntiRollStiffness => _frontAntiRollStiffness;
+    /// <summary>後アンチロールバーの剛性（N/m）</summary>
+    public float RearAntiRollStiffness => _rearAntiRollStiffness;
     public float TargetPosition => _targetPosition;
     public float ForwardExtremumSlip => _forwardExtremumSlip;
     public float ForwardExtremumValue => _forwardExtremumValue;
@@ -200,6 +208,8 @@ public class VehicleRuntimeSetting
             _rearSpring = 100f;
             _frontDamper = 10f;
             _rearDamper = 10f;
+            _frontAntiRollStiffness = 0f;
+            _rearAntiRollStiffness = 0f;
             _frontMaxBrakeTorque = 0f;
             _rearMaxBrakeTorque = 0f;
             _engineTorqueMultiplier = 1.0f;
@@ -347,6 +357,10 @@ public class VehicleRuntimeSetting
             _rearMaxBrakeTorque = baseSetting.MaxBrakeTorque;
         }
 
+        // 仕様書 S005 の 3-3: 算出またはコピーした前後バネ定数に対する比率からアンチロールバー剛性を求める
+        _frontAntiRollStiffness = Mathf.Max(0f, _frontSpring * Mathf.Max(0f, baseSetting.FrontAntiRollRatio));
+        _rearAntiRollStiffness = Mathf.Max(0f, _rearSpring * Mathf.Max(0f, baseSetting.RearAntiRollRatio));
+
         // トルクカーブが未設定のまま残った場合は、EngineModel での NullReferenceException を防ぐ安全カーブを入れる
         if (_torqueCurve == null)
         {
@@ -453,6 +467,19 @@ public class VehicleRuntimeSetting
         _frontDamper = Mathf.Max(10f, _frontDamper * devTuning.GlobalSuspensionDamperMultiplier);
         _rearDamper = Mathf.Max(10f, _rearDamper * devTuning.GlobalSuspensionDamperMultiplier);
         _engineTorqueMultiplier = Mathf.Max(0.1f, _engineTorqueMultiplier * devTuning.GlobalEngineTorqueMultiplier);
+
+        // 仕様書 S005 の 3-3: アンチロールバーの有効フラグと全体倍率を反映する
+        if (devTuning.EnableAntiRollBar)
+        {
+            float antiRollMultiplier = Mathf.Max(0f, devTuning.GlobalAntiRollMultiplier);
+            _frontAntiRollStiffness = Mathf.Max(0f, _frontAntiRollStiffness * antiRollMultiplier);
+            _rearAntiRollStiffness = Mathf.Max(0f, _rearAntiRollStiffness * antiRollMultiplier);
+        }
+        else
+        {
+            _frontAntiRollStiffness = 0f;
+            _rearAntiRollStiffness = 0f;
+        }
     }
 
     /// <summary>
