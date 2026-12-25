@@ -20788,6 +20788,7 @@ GameObject:
   - component: {fileID: 961739751}
   - component: {fileID: 961739750}
   - component: {fileID: 961739754}
+  - component: {fileID: 961739755}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -20920,7 +20921,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 961739749}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b48ba2845d5f71644b839a7340a65325, type: 3}
   m_Name: 
@@ -20931,6 +20932,24 @@ MonoBehaviour:
   _lookHeight: 1
   _smoothTime: 0.2
   _velocity: {x: 0, y: 0, z: 0}
+--- !u!114 &961739755
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 961739749}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf0b4cabacbfba04ebac79d6046d156d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleFollowCamera
+  _target: {fileID: 1212038787}
+  _devTuning: {fileID: 11400000, guid: 3b7706c01e3f8914a9a83f1f7aea109e, type: 2}
+  _distance: 6
+  _height: 1.5
+  _lookHeight: 1
+  _smoothTime: 0.2
 --- !u!1 &963415220
 GameObject:
   m_ObjectHideFlags: 0
@@ -25594,6 +25613,8 @@ MonoBehaviour:
     rearWheel: 1
   _maxSteeringAngle: 45
   _steerSpeed: 1
+  _steerReturnSpeed: 4
+  _throttleRiseSpeed: 4
   _maxSideBrakeTorque: 250
   _maxBrakeTorque: 400
   _throttleInput: 0
@@ -25608,6 +25629,9 @@ MonoBehaviour:
   _gripController: {fileID: 1212038790}
   _tuningController: {fileID: 1212038791}
   _setting: {fileID: 11400000, guid: e30061041942fb24e8c745f258fd408b, type: 2}
+  _devTuning: {fileID: 11400000, guid: 3b7706c01e3f8914a9a83f1f7aea109e, type: 2}
+  _displayFrontMaxBrakeTorque: 0
+  _displayRearMaxBrakeTorque: 0
 --- !u!114 &1212038789
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -25667,12 +25691,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 881e1c09c294b21408d66a2043f29533, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VehicleTuningController
-  _equippedParts:
-  - {fileID: 11400000, guid: 43422dbbe7afa034d8b89b05033c1c1e, type: 2}
-  - {fileID: 11400000, guid: d26828ebb2e968244b19d1ac81a6a697, type: 2}
-  - {fileID: 11400000, guid: 0e8ebbe9b520ce24aaf247bd9588d642, type: 2}
-  - {fileID: 11400000, guid: 80ef7f2bb9fa1e94eba4bc3e2c7dcdd9, type: 2}
-  - {fileID: 11400000, guid: 6d1e19d814b507449b4f1f17d3e62ac0, type: 2}
+  _equippedParts: []
   _currentMass: 0
   _currentMaxBrakeTorque: 0
   _currentMaxSideBrakeTorque: 0
@@ -31602,7 +31621,9 @@ MonoBehaviour:
   - 0.81
   _nowGear: 1
   _finalRatio: 5.2
+  _wheelRadius: 0.273
   _engineRPMFromWheel: 0
+  _engineRPMFromSpeed: 0
   _transmissionEfficiency: 1
   _wheelTorque: 0
   _engineRPM: 3000
